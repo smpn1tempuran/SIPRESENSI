@@ -494,7 +494,12 @@
         <div id="annual-all-employees-panel" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <h3 id="annual-all-table-title" class="text-xs font-bold uppercase tracking-wider text-slate-700">Total Akumulasi 12 Bulan Seluruh Pegawai</h3>
-            <span class="text-[11px] text-slate-500">Kuota Dasar: 12 Hari + Akumulasi Thn Lalu (Maks 6 Hari)</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="annual-prev-year-source-badge" class="text-[11px] font-semibold text-slate-600">Kuota Dasar: 12 Hari + Akumulasi CT Thn Lalu (Maks 6 Hari)</span>
+              <button type="button" id="btn-upload-prev-year-all" onclick="goToUploadPrevYear()" class="hidden px-2.5 py-1 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold">
+                Unggah Absensi 2025 &rarr;
+              </button>
+            </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -544,9 +549,17 @@
                   Terpakai: <span id="annual-ct-used">0</span> / <span id="annual-ct-total-quota">12</span> Hari
                 </span>
                 <span class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 font-bold text-emerald-800">
-                  Sisa CT: <span id="annual-ct-left">12</span> Hari (Bawa Thn Depan: <span id="annual-ct-carry-out">6</span> Hari)
+                  Sisa CT: <span id="annual-ct-left">12</span> Hari (Bawa Thn Depan: <span id="annual-ct-carry-out">0</span> Hari)
                 </span>
               </div>
+            </div>
+
+            <!-- Previous Year CT Source Info Banner -->
+            <div id="annual-ct-source-banner" class="mt-3 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-700">
+              <span id="annual-ct-source-text">-</span>
+              <button type="button" id="btn-upload-prev-year-single" onclick="goToUploadPrevYear()" class="hidden font-bold text-navy-900 hover:underline">
+                Unggah Absensi Tahun Sebelumnya &rarr;
+              </button>
             </div>
 
             <div class="overflow-x-auto mt-4">
@@ -1904,21 +1917,27 @@
     /**
      * Menghitung hak Cuti Tahunan (CT) lintas tahun secara berantai:
      * - Kuota dasar tiap tahun = 12 hari kerja.
-     * - Jika dalam 1 tahun kuota 12 hari tidak habis terpakai, sisa CT tersebut
-     *   terakumulasi ke tahun berikutnya MAKSIMAL 6 hari setiap tahunnya.
+     * - Akumulasi dari tahun sebelumnya (maksimal 6 hari) HANYA dihitung jika
+     *   data absensi tahun sebelumnya sudah diunggah (tidak otomatis tertulis 6).
      * - Penggunaan CT di tahun berjalan memotong saldo akumulasi tahun lalu terlebih dahulu,
      *   lalu memotong kuota 12 hari tahun berjalan.
      */
+    function hasYearAttendanceData(nip, year) {
+      const mKeys = getYearMonthKeys(year);
+      return mKeys.some(mKey => Boolean(ATTENDANCE_DB[mKey] && ATTENDANCE_DB[mKey][nip]));
+    }
+
     function computeAnnualCtCarryOver(nip, targetYear) {
       const emp = EMPLOYEES.find(e => e.nip === nip);
       const sortedYears = [...AVAILABLE_YEARS].sort((a, b) => a - b);
       const startYear = sortedYears[0] || 2025;
       const endYear = Math.max(Number(targetYear) || 2026, startYear);
 
-      let carryOverFromPrev = Math.min(6, Math.max(0, Number(emp?.initialCarryOverCt) || 0));
+      let carryOverFromPrev = 0;
       let resultForTarget = null;
 
       for (let y = startYear; y <= endYear; y++) {
+        const hasData = hasYearAttendanceData(nip, y);
         const yearSum = computeEmployeeSummary(nip, `ALL_${y}`);
         const baseQuota = 12;
         const usedCt = yearSum.ctList.length;
@@ -1927,15 +1946,29 @@
         // Akumulasi tahun lalu dipakai terlebih dahulu, baru kuota 12 hari tahun berjalan
         const usedFromCarryOver = Math.min(carryOverFromPrev, usedCt);
         const usedFromCurrentBase = Math.max(0, usedCt - carryOverFromPrev);
-        const unusedCurrentBase = Math.max(0, baseQuota - usedFromCurrentBase);
+        const unusedCurrentBase = hasData ? Math.max(0, baseQuota - usedFromCurrentBase) : 0;
         const remainingTotal = Math.max(0, totalAvailable - usedCt);
 
         // Maksimal 6 hari sisa kuota 12 hari tahun berjalan yang dapat dibawa ke tahun depan
-        const carryOverToNext = Math.min(6, unusedCurrentBase);
+        // Jika data absensi tahun tsb belum diunggah, carry-over = 0 (kecuali Admin mengisi saldo manual di Data Pokok)
+        let carryOverToNext = 0;
+        if (hasData) {
+          carryOverToNext = Math.min(6, unusedCurrentBase);
+        } else if (y === 2025 && Number(emp?.initialCarryOverCt) > 0) {
+          carryOverToNext = Math.min(6, Math.max(0, Number(emp.initialCarryOverCt)));
+        }
 
         if (y === endYear) {
+          const prevY = endYear - 1;
+          const prevHasData = hasYearAttendanceData(nip, prevY);
+          const prevUsedCt = prevHasData ? computeEmployeeSummary(nip, `ALL_${prevY}`).ctList.length : 0;
+
           resultForTarget = {
             year: y,
+            prevYear: prevY,
+            hasCurrentYearData: hasData,
+            hasPrevYearData: prevHasData,
+            prevYearUsedCt: prevUsedCt,
             baseQuota,
             carryOverIn: carryOverFromPrev,
             totalAvailable,
@@ -1954,17 +1987,32 @@
       return (
         resultForTarget || {
           year: endYear,
+          prevYear: endYear - 1,
+          hasCurrentYearData: false,
+          hasPrevYearData: false,
+          prevYearUsedCt: 0,
           baseQuota: 12,
           carryOverIn: 0,
           totalAvailable: 12,
           usedCt: 0,
           usedFromCarryOver: 0,
           usedFromCurrentBase: 0,
-          unusedCurrentBase: 12,
+          unusedCurrentBase: 0,
           remainingTotal: 12,
-          carryOverToNext: 6
+          carryOverToNext: 0
         }
       );
+    }
+
+    function goToUploadPrevYear() {
+      const selectedYear = Number(document.getElementById("annual-year-select")?.value) || 2026;
+      const prevYear = Math.max(2025, selectedYear - 1);
+      ensureYearRegistered(prevYear);
+      const yrSel = document.getElementById("import-default-year");
+      const moSel = document.getElementById("import-default-month");
+      if (yrSel) yrSel.value = String(prevYear);
+      if (moSel) moSel.value = "01";
+      switchMainTab("import");
     }
 
     // -----------------------------------------------------------------------
@@ -2620,6 +2668,24 @@
         titleEl.textContent = `Total Akumulasi 12 Bulan Seluruh Pegawai (Tahun ${selectedYear})`;
       }
 
+      const prevYear = selectedYear - 1;
+      const anyPrevYearData = EMPLOYEES.some(e => hasYearAttendanceData(e.nip, prevYear));
+      const sourceBadge = document.getElementById("annual-prev-year-source-badge");
+      const uploadPrevBtn = document.getElementById("btn-upload-prev-year-all");
+      if (sourceBadge) {
+        sourceBadge.textContent = anyPrevYearData
+          ? `Akumulasi Y-1 dihitung otomatis dari data CT Tahun ${prevYear} (Maks. 6 Hari)`
+          : `Data absensi Tahun ${prevYear} belum diunggah (Akumulasi Y-1 = 0 hari)`;
+      }
+      if (uploadPrevBtn) {
+        if (!anyPrevYearData && currentUser?.role === "admin") {
+          uploadPrevBtn.textContent = `Unggah Absensi ${prevYear} →`;
+          uploadPrevBtn.classList.remove("hidden");
+        } else {
+          uploadPrevBtn.classList.add("hidden");
+        }
+      }
+
       const tbody = document.getElementById("annual-all-tbody");
       tbody.innerHTML = "";
 
@@ -2715,6 +2781,28 @@
       document.getElementById("annual-ct-total-quota").textContent = ctInfo.totalAvailable;
       document.getElementById("annual-ct-left").textContent = ctInfo.remainingTotal;
       document.getElementById("annual-ct-carry-out").textContent = ctInfo.carryOverToNext;
+
+      const sourceBanner = document.getElementById("annual-ct-source-banner");
+      const sourceText = document.getElementById("annual-ct-source-text");
+      const uploadPrevSingleBtn = document.getElementById("btn-upload-prev-year-single");
+      if (sourceBanner && sourceText) {
+        if (ctInfo.hasPrevYearData) {
+          sourceBanner.className = "mt-3 rounded-xl bg-blue-50/80 border border-blue-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-navy-900";
+          sourceText.innerHTML = `Sumber Akumulasi Thn Lalu: Dihitung dari absensi <strong>Tahun ${ctInfo.prevYear}</strong> (CT terpakai di ${ctInfo.prevYear}: <strong>${ctInfo.prevYearUsedCt} hari</strong> &rarr; Sisa dibawa ke ${selectedYear}: <strong>+${ctInfo.carryOverIn} hari</strong>).`;
+          if (uploadPrevSingleBtn) uploadPrevSingleBtn.classList.add("hidden");
+        } else {
+          sourceBanner.className = "mt-3 rounded-xl bg-amber-50/80 border border-amber-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-900";
+          sourceText.innerHTML = `Catatan Akumulasi Thn Lalu: Data absensi <strong>Tahun ${ctInfo.prevYear}</strong> belum diunggah sehingga akumulasi CT dari ${ctInfo.prevYear} bernilai <strong>${ctInfo.carryOverIn} hari</strong>.`;
+          if (uploadPrevSingleBtn) {
+            if (currentUser?.role === "admin") {
+              uploadPrevSingleBtn.textContent = `Unggah Absensi ${ctInfo.prevYear} →`;
+              uploadPrevSingleBtn.classList.remove("hidden");
+            } else {
+              uploadPrevSingleBtn.classList.add("hidden");
+            }
+          }
+        }
+      }
 
       tfoot.innerHTML = `
         <tr>
@@ -3103,15 +3191,18 @@
       const balanceDetailEl = document.getElementById("leave-ct-balance-detail");
       if (yearLabelEl) yearLabelEl.textContent = targetLeaveYear;
       if (balanceDetailEl) {
+        const carryNote = ctInfo.hasPrevYearData
+          ? `dari absensi CT ${ctInfo.prevYear} terpakai ${ctInfo.prevYearUsedCt} hr`
+          : `absensi ${ctInfo.prevYear} belum diunggah`;
         balanceDetailEl.innerHTML =
-          `Kuota ${targetLeaveYear}: <strong>12 hari</strong> + Akumulasi ${targetLeaveYear - 1}: <strong>${ctInfo.carryOverIn} hari</strong> = Total <strong>${ctInfo.totalAvailable} hari</strong> ` +
-          `&bull; Terpakai: <strong>${ctInfo.usedCt} hari</strong> &bull; Sisa Tersedia: <strong>${ctInfo.remainingTotal} hari</strong>`;
+          `Kuota ${targetLeaveYear}: <strong>12 hari</strong> + Akumulasi ${ctInfo.prevYear}: <strong>${ctInfo.carryOverIn} hari</strong> (${carryNote}) = Total <strong>${ctInfo.totalAvailable} hari</strong> ` +
+          `&bull; Terpakai ${targetLeaveYear}: <strong>${ctInfo.usedCt} hari</strong> &bull; Sisa Tersedia: <strong>${ctInfo.remainingTotal} hari</strong>`;
       }
 
       const prevCtNotesEl = document.getElementById("prev-ct-notes");
       if (prevCtNotesEl) {
         prevCtNotesEl.innerHTML = `
-          <div>• Akumulasi Sisa CT Tahun ${targetLeaveYear - 1} (N-1, maks. 6 hari): <strong>${ctInfo.carryOverIn} hari</strong></div>
+          <div>• Akumulasi Sisa CT Tahun ${ctInfo.prevYear} (N-1, maks. 6 hari): <strong>${ctInfo.carryOverIn} hari</strong> ${ctInfo.hasPrevYearData ? `(CT ${ctInfo.prevYear}: ${ctInfo.prevYearUsedCt} hari)` : `(data ${ctInfo.prevYear} belum diunggah)`}</div>
           <div>• Hak CT Tahun Berjalan ${targetLeaveYear} (N): <strong>12 hari</strong></div>
           <div>• Total Hak CT: <strong>${ctInfo.totalAvailable} hari</strong> | Sudah Diambil: <strong>${ctInfo.usedCt} hari</strong> | Sisa: <strong>${ctInfo.remainingTotal} hari</strong>${leaveType === "CT" ? ` (Sisa setelah pengajuan ini: <strong>${projectedRemainingCt} hari</strong>)` : ""}</div>
         `;
@@ -4176,6 +4267,7 @@ Kembalikan HANYA JSON valid (tanpa markdown) dengan struktur:
       renderAnnualView,
       inspectEmployeeAnnual,
       jumpToMonthlyFromAnnual,
+      goToUploadPrevYear,
       handleLeaveFormSubmit,
       syncLeavePreview,
       calculateLeaveDays,
