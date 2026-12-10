@@ -2265,35 +2265,51 @@ service cloud.firestore {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast("File HTML terkonfigurasi Firebase berhasil diunduh!", "success");
+      showToast(`File HTML terkonfigurasi (${parsed.projectId}) berhasil diunduh!`, "success");
     }
 
     // =======================================================================
-    // 6. ATTENDANCE ANALYTICS & MULTI-YEAR ANNUAL LEAVE (CT) ENGINE
+    // 6. ATTENDANCE CALCULATION & ANNUAL LEAVE CARRY-OVER ENGINE
     // =======================================================================
-    function parseTimeToMinutes(tStr) {
-      if (!tStr || tStr === "0" || tStr === "-" || tStr === "OFF") return null;
-      const clean = String(tStr).trim();
-      if (/^0{1,2}[:.]0{2}(?:[:.]0{2})?$/.test(clean)) return null;
-      const parts = clean.split(":");
-      if (parts.length < 2) return null;
-      const h = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      if (isNaN(h) || isNaN(m)) return null;
-      if (h === 0 && m === 0) return null;
-      return h * 60 + m;
+    function parseTimeToMinutes(timeStr) {
+      if (!timeStr) return null;
+      const s = String(timeStr).trim();
+      if (!s || s === "0" || s === "-" || s === "00:00" || s === "00:00:00") return null;
+      const m = s.match(/^([01]?\d|2[0-3])[:.]([0-5]\d)/);
+      if (!m) return null;
+      const hh = parseInt(m[1], 10);
+      const mm = parseInt(m[2], 10);
+      if (hh === 0 && mm === 0) return null;
+      return hh * 60 + mm;
     }
 
-    function formatDurationMinutes(totalMins) {
-      if (totalMins === null || totalMins <= 0) return "-";
-      const h = Math.floor(totalMins / 60);
-      const m = totalMins % 60;
-      return `${h}j ${String(m).padStart(2, "0")}m`;
+    function formatDurationMinutes(diffMins) {
+      if (diffMins === null || isNaN(diffMins) || diffMins <= 0) return "-";
+      const hrs = Math.floor(diffMins / 60);
+      const mins = diffMins % 60;
+      return `${hrs}j ${String(mins).padStart(2, "0")}m`;
     }
 
-    function analyzeDayRecord(rec) {
+    function analyzeDayRecord(rec, dayOfWeek = null) {
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      const weekendName = dayOfWeek === 0 ? "Minggu" : "Sabtu";
       if (!rec) {
-        return { category: "OFF", label: "Libur / Tidak Ada Jadwal", isPresent: false, isLupa: false, durationText: "-" };
+        return {
+          category: "OFF",
+          label: isWeekend ? `Libur Akhir Pekan (${weekendName})` : "Libur / Tidak Ada Jadwal",
+          isPresent: false,
+          isLupa: false,
+          durationText: "-"
+        };
+      }
+      if (isWeekend && !rec.manualOverride) {
+        return {
+          category: "OFF",
+          label: `Libur Akhir Pekan (${weekendName})`,
+          isPresent: false,
+          isLupa: false,
+          durationText: "-"
+        };
       }
       const code = (rec.code || "").trim().toUpperCase();
       if (code === "DD") return { category: "DD", label: "DD — Perjalanan Dinas", isPresent: false, isLupa: false, durationText: "-" };
@@ -2334,7 +2350,13 @@ service cloud.firestore {
           durationText: "1x Scan"
         };
       }
-      return { category: "OFF", label: "Libur / Kosong", isPresent: false, isLupa: false, durationText: "-" };
+      return {
+        category: "OFF",
+        label: isWeekend ? `Libur Akhir Pekan (${weekendName})` : "Libur / Kosong",
+        isPresent: false,
+        isLupa: false,
+        durationText: "-"
+      };
     }
 
     function summarizeEmployeeMonth(nip, monthKey) {
@@ -2360,10 +2382,13 @@ service cloud.firestore {
       };
 
       for (let d = 1; d <= totalDaysInMonth; d++) {
-        const rec = empDays[d] || { inTime: "0", outTime: "0", code: "OFF" };
-        const info = analyzeDayRecord(rec);
         const dateObj = new Date(yearNum, monNum - 1, d);
-        const dayName = DAY_NAMES_ID[dateObj.getDay()];
+        const dow = dateObj.getDay();
+        const isWeekend = dow === 0 || dow === 6;
+        const rawRec = empDays[d] || { inTime: "0", outTime: "0", code: "OFF" };
+        const rec = isWeekend && !rawRec.manualOverride ? { inTime: "0", outTime: "0", code: "OFF" } : rawRec;
+        const info = analyzeDayRecord(rec, dow);
+        const dayName = DAY_NAMES_ID[dow];
         const dateFormatted = `${String(d).padStart(2, "0")} ${MONTH_NAMES_ID[monStr]} ${yearNum}`;
 
         if (info.isPresent) stats.masuk++;
@@ -3128,9 +3153,9 @@ service cloud.firestore {
       if (statusVal === "TIME") {
         const inTime = document.getElementById("edit-day-in").value.trim() || "0";
         const outTime = document.getElementById("edit-day-out").value.trim() || "0";
-        ATTENDANCE_DB[monthKey][nip][day] = { inTime, outTime, code: "" };
+        ATTENDANCE_DB[monthKey][nip][day] = { inTime, outTime, code: "", manualOverride: true };
       } else {
-        ATTENDANCE_DB[monthKey][nip][day] = { inTime: "0", outTime: "0", code: statusVal };
+        ATTENDANCE_DB[monthKey][nip][day] = { inTime: "0", outTime: "0", code: statusVal, manualOverride: true };
       }
 
       closeEditDayModal();
@@ -4180,6 +4205,14 @@ service cloud.firestore {
                 }
               }
 
+              // Jika sub-header D & P ada pada baris khusus hasil ekstraksi PDF (baris dengan tag __PDF_DP_ROW__)
+              if (String(row[0] || "") === "__PDF_DP_ROW__") {
+                dayAnchorCol = c;
+                inOffset = 0;
+                outOffset = 1;
+                hasExplicitDP = true;
+              }
+
               const colMap = {};
               for (let d = 1; d <= 31; d++) {
                 colMap[d] = dayAnchorCol + (d - 1) * step;
@@ -4244,10 +4277,13 @@ service cloud.firestore {
       return "";
     }
 
-    function parseMatrixRowsIntoMonthData(rowsMatrix) {
+    function parseMatrixRowsIntoMonthData(rowsMatrix, targetYear = null, targetMonth = null) {
       const parsedMap = {};
       const discoveredNames = {};
       const dayLayout = detectDayColumnLayout(rowsMatrix);
+      const yNum = targetYear ? parseInt(targetYear, 10) : null;
+      const mNum = targetMonth ? parseInt(targetMonth, 10) : null;
+      const maxDaysInMonth = yNum && mNum ? new Date(yNum, mNum, 0).getDate() : 31;
 
       const empBlockStarts = [];
       rowsMatrix.forEach((row, rIdx) => {
@@ -4303,6 +4339,19 @@ service cloud.firestore {
         if (colMap) {
           const days = {};
           for (let d = 1; d <= 31; d++) {
+            // Pastikan hari di luar jumlah hari bulan tersebut serta SABTU dan MINGGU selalu dianggap LIBUR (OFF)
+            if (d > maxDaysInMonth) {
+              days[d] = { inTime: "0", outTime: "0", code: "OFF" };
+              continue;
+            }
+            if (yNum && mNum) {
+              const dow = new Date(yNum, mNum - 1, d).getDay();
+              if (dow === 0 || dow === 6) {
+                days[d] = { inTime: "0", outTime: "0", code: "OFF" };
+                continue;
+              }
+            }
+
             const baseCol = colMap[d];
 
             // Jika tata letak kolom memiliki sub-kolom D (Datang) & P (Pulang) eksplisit (seperti D | P | h | m)
@@ -4371,9 +4420,8 @@ service cloud.firestore {
 
     async function extractRowsMatrixFromPdf(pdf) {
       const allRowsMatrix = [];
-      let persistedDayXCenters = null;
-      let persistedStepX = 0;
-      let persistedIsFourCol = false;
+      let persistedDaySlots = null; // [{ day, dX, pX, endX }]
+      let persistedLeftBoundary = 0;
 
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
@@ -4394,71 +4442,112 @@ service cloud.firestore {
 
         lineBuckets.sort((a, b) => b.y - a.y);
 
-        // Deteksi koordinat X kolom tanggal 1..31 (termasuk header berulang "01 01 h m 02 02 h m")
+        // 1. Prioritas Utama: Deteksi baris sub-header eksplisit "D | P | (h) | (m)" pada PDF
+        let foundHeaderOnThisPage = false;
         for (let bIdx = 0; bIdx < lineBuckets.length; bIdx++) {
           const b = lineBuckets[bIdx];
           b.items.sort((a, c) => a.x - c.x);
-          const dayItems = [];
-          b.items.forEach(it => {
-            const dNum = parseHeaderDayNumber(it.text);
-            if (dNum !== null) dayItems.push({ d: dNum, x: it.x });
-          });
-          if (dayItems.length >= 15 && dayItems[0].d === 1) {
-            const xMap = {};
-            dayItems.forEach(di => {
-              if (xMap[di.d] === undefined) xMap[di.d] = di.x;
-            });
-            if (xMap[1] !== undefined && xMap[2] !== undefined) {
-              persistedStepX = xMap[2] - xMap[1];
-              for (let d = 1; d <= 31; d++) {
-                if (xMap[d] === undefined) xMap[d] = xMap[1] + (d - 1) * persistedStepX;
-              }
-              persistedDayXCenters = xMap;
-              const hasHM = b.items.some(it => /^[hm]$/i.test(it.text));
-              const nextLine = lineBuckets[bIdx + 1];
-              const hasDP = nextLine && nextLine.items.some(it => /^[DP]$/i.test(it.text));
-              persistedIsFourCol = Boolean(hasHM || hasDP);
+          const dTokens = b.items.filter(it => /^(?:D|DATANG|MASUK)$/i.test(it.text));
+          const pTokens = b.items.filter(it => /^(?:P|PULANG|KELUAR)$/i.test(it.text));
 
-              const hdrRow = ["NO", "NIP", "NAMA"];
-              for (let d = 1; d <= 31; d++) hdrRow.push(String(d));
-              allRowsMatrix.push(hdrRow);
-              break;
+          if (dTokens.length >= 15 && pTokens.length >= 15) {
+            const slots = [];
+            for (let k = 0; k < Math.min(dTokens.length, 31); k++) {
+              const dX = dTokens[k].x;
+              const nextDX = k + 1 < dTokens.length ? dTokens[k + 1].x : dX + (dTokens[1].x - dTokens[0].x);
+              const matchedP = pTokens.find(pt => pt.x > dX + 1 && pt.x < nextDX - 1);
+              const pX = matchedP ? matchedP.x : dX + (nextDX - dX) * 0.25;
+              const colW = pX - dX;
+              // Batas kolom P berakhir sebelum kolom (h) & (m)
+              const endX = Math.min(nextDX - colW * 0.45, pX + colW * 0.85);
+              slots.push({ day: k + 1, dX, pX, endX });
+            }
+            const firstColW = slots[0].pX - slots[0].dX;
+            persistedLeftBoundary = slots[0].dX - firstColW * 0.55;
+            persistedDaySlots = slots;
+            foundHeaderOnThisPage = true;
+
+            const hdrRow = ["__PDF_DP_ROW__", "NIP", "NAMA"];
+            for (let d = 1; d <= 31; d++) {
+              hdrRow.push(String(d), String(d));
+            }
+            allRowsMatrix.push(hdrRow);
+            break;
+          }
+        }
+
+        // 2. Cadangan jika baris D/P tidak tertulis: deteksi dari baris nomor tanggal "01 02 03 ... 31"
+        if (!foundHeaderOnThisPage) {
+          for (let bIdx = 0; bIdx < lineBuckets.length; bIdx++) {
+            const b = lineBuckets[bIdx];
+            b.items.sort((a, c) => a.x - c.x);
+            const dayItems = [];
+            b.items.forEach(it => {
+              const dNum = parseHeaderDayNumber(it.text);
+              if (dNum !== null) dayItems.push({ d: dNum, x: it.x });
+            });
+            if (dayItems.length >= 15 && dayItems[0].d === 1) {
+              const xFirst = {};
+              const xSecond = {};
+              dayItems.forEach(di => {
+                if (xFirst[di.d] === undefined) xFirst[di.d] = di.x;
+                else if (xSecond[di.d] === undefined) xSecond[di.d] = di.x;
+              });
+              if (xFirst[1] !== undefined && xFirst[2] !== undefined) {
+                const stepX = xFirst[2] - xFirst[1];
+                const hasDuplicateDateLabel = xSecond[1] !== undefined && xSecond[1] < xFirst[2];
+                const slots = [];
+                for (let d = 1; d <= 31; d++) {
+                  const baseX = xFirst[d] !== undefined ? xFirst[d] : xFirst[1] + (d - 1) * stepX;
+                  // Jika "01" hanya muncul sekali di tengah cell [D|P|h|m], geser kiri 0.42*stepX agar tepat di kolom D
+                  const dX = hasDuplicateDateLabel ? baseX : baseX - stepX * 0.42;
+                  const pX = hasDuplicateDateLabel && xSecond[d] !== undefined ? xSecond[d] : dX + stepX * 0.25;
+                  const endX = dX + stepX * 0.48;
+                  slots.push({ day: d, dX, pX, endX });
+                }
+                persistedLeftBoundary = slots[0].dX - stepX * 0.14;
+                persistedDaySlots = slots;
+
+                const hdrRow = ["__PDF_DP_ROW__", "NIP", "NAMA"];
+                for (let d = 1; d <= 31; d++) {
+                  hdrRow.push(String(d), String(d));
+                }
+                allRowsMatrix.push(hdrRow);
+                break;
+              }
             }
           }
         }
 
+        // 3. Petakan setiap item baris data ke kolom D dan P masing-masing tanggal
         lineBuckets.forEach(b => {
           b.items.sort((a, c) => a.x - c.x);
-          if (persistedDayXCenters && persistedStepX > 0) {
+          if (persistedDaySlots && persistedDaySlots.length > 0) {
             const leftCols = [];
-            const dayCols = Array(31).fill("");
-            const leftBoundary = persistedDayXCenters[1] - persistedStepX * 0.18;
+            const dpCols = Array(62).fill("");
             b.items.forEach(it => {
-              if (it.x < leftBoundary) {
+              if (it.x < persistedLeftBoundary) {
                 leftCols.push(it.text);
-              } else {
-                let matchedD = -1;
-                let relPos = 0;
-                for (let d = 1; d <= 31; d++) {
-                  const startX = persistedDayXCenters[d] - persistedStepX * 0.18;
-                  const endX = persistedDayXCenters[d] + persistedStepX * 0.85;
-                  if (it.x >= startX && it.x < endX) {
-                    matchedD = d;
-                    relPos = (it.x - persistedDayXCenters[d]) / persistedStepX;
-                    break;
-                  }
-                }
-                if (matchedD >= 1) {
-                  // Pada pola 4 kolom (D | P | h | m), abaikan kolom h dan m (relPos >= 0.42) serta angka durasi 1-2 digit
-                  if (persistedIsFourCol && relPos >= 0.42) return;
-                  if (/^\d{1,2}$/.test(it.text)) return;
-                  dayCols[matchedD - 1] = dayCols[matchedD - 1]
-                    ? `${dayCols[matchedD - 1]} ${it.text}`
+                return;
+              }
+              // Abaikan angka durasi jam/menit 1-2 digit yang berada di luar jam format HH:MM
+              if (/^\d{1,2}$/.test(it.text)) return;
+
+              for (let sIdx = 0; sIdx < persistedDaySlots.length; sIdx++) {
+                const slot = persistedDaySlots[sIdx];
+                const colW = Math.max(4, slot.pX - slot.dX);
+                const startX = slot.dX - colW * 0.45;
+                if (it.x >= startX && it.x <= slot.endX) {
+                  const midDP = (slot.dX + slot.pX) / 2;
+                  const targetSubIdx = it.x <= midDP ? sIdx * 2 : sIdx * 2 + 1;
+                  dpCols[targetSubIdx] = dpCols[targetSubIdx]
+                    ? `${dpCols[targetSubIdx]} ${it.text}`
                     : it.text;
+                  break;
                 }
               }
             });
-            const rowArr = [leftCols[0] || "", leftCols.slice(1).join(" "), "", ...dayCols];
+            const rowArr = [leftCols[0] || "", leftCols.slice(1).join(" "), "", ...dpCols];
             allRowsMatrix.push(rowArr);
           } else {
             allRowsMatrix.push(b.items.map(it => it.text));
@@ -4508,7 +4597,7 @@ service cloud.firestore {
             primaryMonth = targetMonth;
 
             if (!batchByMonthKey[targetKey]) batchByMonthKey[targetKey] = {};
-            const parsed = parseMatrixRowsIntoMonthData(rows);
+            const parsed = parseMatrixRowsIntoMonthData(rows, targetYear, targetMonth);
             if (parsed.__discoveredNames) {
               Object.assign(discoveredNamesAll, parsed.__discoveredNames);
               delete parsed.__discoveredNames;
@@ -4527,7 +4616,7 @@ service cloud.firestore {
           primaryMonth = targetMonth;
           if (!batchByMonthKey[mKey]) batchByMonthKey[mKey] = {};
 
-          const parsedFromPdf = parseMatrixRowsIntoMonthData(pdfRowsMatrix);
+          const parsedFromPdf = parseMatrixRowsIntoMonthData(pdfRowsMatrix, targetYear, targetMonth);
           if (parsedFromPdf.__discoveredNames) {
             Object.assign(discoveredNamesAll, parsedFromPdf.__discoveredNames);
             delete parsedFromPdf.__discoveredNames;
@@ -4536,7 +4625,7 @@ service cloud.firestore {
             Object.assign(batchByMonthKey[mKey], parsedFromPdf);
           } else {
             const textLines = pdfRowsMatrix.map(r => r.join(" "));
-            const parsedFromText = extractRecordsFromRawText(textLines.join("\n"));
+            const parsedFromText = extractRecordsFromRawText(textLines.join("\n"), targetYear, targetMonth);
             Object.assign(batchByMonthKey[mKey], parsedFromText);
           }
         } else if (file.type.startsWith("image/")) {
@@ -4574,9 +4663,13 @@ service cloud.firestore {
       event.target.value = "";
     }
 
-    function extractRecordsFromRawText(rawText) {
+    function extractRecordsFromRawText(rawText, targetYear = null, targetMonth = null) {
       const result = {};
       const lines = String(rawText || "").split(/\r?\n/);
+      const yNum = targetYear ? parseInt(targetYear, 10) : null;
+      const mNum = targetMonth ? parseInt(targetMonth, 10) : null;
+      const maxDays = yNum && mNum ? new Date(yNum, mNum, 0).getDate() : 31;
+
       lines.forEach(line => {
         const nip = normalizeNipDigits(line);
         if (!nip) return;
@@ -4586,6 +4679,17 @@ service cloud.firestore {
         if (tokens && tokens.length > 0) {
           const days = {};
           for (let d = 1; d <= 31; d++) {
+            if (d > maxDays) {
+              days[d] = { inTime: "0", outTime: "0", code: "OFF" };
+              continue;
+            }
+            if (yNum && mNum) {
+              const dow = new Date(yNum, mNum - 1, d).getDay();
+              if (dow === 0 || dow === 6) {
+                days[d] = { inTime: "0", outTime: "0", code: "OFF" };
+                continue;
+              }
+            }
             days[d] = parseCellTokensToDayRecord(tokens[d - 1] || "0");
           }
           result[nip] = days;
@@ -4602,7 +4706,7 @@ service cloud.firestore {
       const rawText = document.getElementById("raw-paste-input").value;
       const defaultYear = document.getElementById("import-default-year").value || "2026";
       const defaultMonth = document.getElementById("import-default-month").value || "08";
-      const parsed = extractRecordsFromRawText(rawText);
+      const parsed = extractRecordsFromRawText(rawText, defaultYear, defaultMonth);
       const count = Object.keys(parsed).length;
       if (count === 0) {
         showToast("Tidak ditemukan baris NIP 18 digit beserta data kehadiran pada teks.", "error");
@@ -4663,6 +4767,9 @@ service cloud.firestore {
     function renderImportPreviewTable() {
       if (!pendingImportPreview) return;
       const { activeKey, batchByMonthKey, discoveredNames = {} } = pendingImportPreview;
+      const [yrStr, moStr] = activeKey.split("-");
+      const yNum = parseInt(yrStr, 10);
+      const mNum = parseInt(moStr, 10);
       const records = batchByMonthKey[activeKey] || {};
       const origMonth = ATTENDANCE_DB[activeKey];
       ATTENDANCE_DB[activeKey] = records;
@@ -4683,10 +4790,32 @@ service cloud.firestore {
         Object.keys(byCode).forEach(c => {
           specialSummaryParts.push(`${c}: Tgl ${byCode[c].join(",")}`);
         });
+
+        const day1Dow = new Date(yNum, mNum - 1, 1).getDay();
+        const day1Name = DAY_NAMES_ID[day1Dow].slice(0, 3);
+        const day1Val =
+          day1Dow === 0 || day1Dow === 6
+            ? "Libur"
+            : records[nip]?.[1]?.code || records[nip]?.[1]?.inTime || "-";
+
+        const firstWorkDay = day1Dow === 0 ? 2 : day1Dow === 6 ? 3 : 1;
+        const workDayName = DAY_NAMES_ID[new Date(yNum, mNum - 1, firstWorkDay).getDay()].slice(0, 3);
+        const workRec = records[nip]?.[firstWorkDay];
+        const workVal = workRec?.code && workRec.code !== "OFF"
+          ? workRec.code
+          : workRec?.inTime && workRec.inTime !== "0"
+          ? `${workRec.inTime}–${workRec.outTime || "0"}`
+          : "-";
+
+        const calendarCheckText =
+          firstWorkDay > 1
+            ? `Tgl 1 (${day1Name}): Libur • Tgl ${firstWorkDay} (${workDayName}): ${workVal}`
+            : `Tgl 1 (${day1Name}): ${workVal}`;
+
         const detectedSummary =
           specialSummaryParts.length > 0
-            ? specialSummaryParts.join(" • ")
-            : `Masuk ${st.masuk} hr (Tgl 1: ${records[nip]?.[1]?.code || records[nip]?.[1]?.inTime || "-"})`;
+            ? `${specialSummaryParts.join(" • ")} | ${calendarCheckText}`
+            : calendarCheckText;
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
