@@ -262,6 +262,27 @@
     <!-- Main Content Container -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
 
+      <!-- ADMIN CLOUD DIAGNOSTIC ALERT BANNER (Shown only to Admin if Firebase Auth/Firestore needs 1-time activation) -->
+      <div id="admin-cloud-alert-banner" class="hidden rounded-2xl border border-rose-300 bg-rose-50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1 text-xs">
+          <div class="flex items-center gap-2 font-extrabold text-rose-900">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping"></span>
+            <span>PERINGATAN SINKRONISASI CLOUD: Data Belum Tersimpan Permanen ke Server!</span>
+          </div>
+          <p id="admin-cloud-alert-detail" class="text-rose-800 leading-relaxed">
+            Memeriksa status izin Firebase Console...
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="openFirebaseConfigModal()" class="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shadow-xs">
+            Perbaiki Koneksi Cloud &rarr;
+          </button>
+          <button type="button" onclick="syncAllCurrentDataToCloud()" class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold shadow-xs">
+            Kirim Ulang Data ke Cloud
+          </button>
+        </div>
+      </div>
+
       <!-- =================================================================== -->
       <!-- VIEW A: CEK PRESENSI & REKAPITULASI BULANAN                         -->
       <!-- =================================================================== -->
@@ -1389,24 +1410,53 @@
       </div>
 
       <div class="p-5 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
-        <div id="fb-modal-status-banner" class="rounded-xl border border-blue-200 bg-blue-50/80 p-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p class="font-bold text-navy-900">Status Koneksi Saat Ini:</p>
-            <p id="fb-modal-active-project" class="text-[11px] text-slate-700 mt-0.5">Memeriksa project aktif...</p>
+        <div id="fb-modal-status-banner" class="rounded-xl border border-blue-200 bg-blue-50/80 p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="font-bold text-navy-900">Status Koneksi Realtime Cloud:</p>
+              <p id="fb-modal-active-project" class="text-[11px] text-slate-700 mt-0.5">Memeriksa project aktif...</p>
+            </div>
+            <button type="button" onclick="syncAllCurrentDataToCloud()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold shadow-xs">
+              Tes &amp; Sinkronkan Semua Data Sekarang
+            </button>
           </div>
-          <button type="button" onclick="syncInitialDataToFirebase()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold shadow-xs">
-            Sinkronkan Data Awal ke Cloud
-          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-blue-200/70 text-[11px]">
+            <div class="rounded-lg bg-white border border-slate-200 px-2.5 py-1.5">
+              <span class="text-slate-500 block text-[10px]">1. Project Firebase</span>
+              <strong id="diag-sdk-status" class="text-slate-800">-</strong>
+            </div>
+            <div class="rounded-lg bg-white border border-slate-200 px-2.5 py-1.5">
+              <span class="text-slate-500 block text-[10px]">2. Anonymous Login</span>
+              <strong id="diag-auth-status" class="text-slate-800">-</strong>
+            </div>
+            <div class="rounded-lg bg-white border border-slate-200 px-2.5 py-1.5">
+              <span class="text-slate-500 block text-[10px]">3. Cloud Firestore</span>
+              <strong id="diag-firestore-status" class="text-slate-800">-</strong>
+            </div>
+          </div>
         </div>
 
         <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2 text-[11px] text-slate-700">
-          <p class="font-bold text-slate-900">Pengaturan Izin Realtime di Firebase Console:</p>
+          <p class="font-bold text-slate-900">Wajib Dilakukan 1x di Firebase Console Agar Data Tersimpan &amp; Realtime Antar Browser:</p>
           <ol class="list-decimal list-inside space-y-1">
-            <li>Pastikan di menu <strong>Authentication &rarr; Sign-in method</strong> penyedia <strong>Anonymous</strong> sudah diaktifkan (<em>Enabled</em>).</li>
-            <li>Pastikan di <strong>Firestore Database &rarr; Rules</strong> jalur <code>/artifacts/{appId}/public/data/{document=**}</code> diizinkan <code>allow read, write: if request.auth != null;</code>.</li>
-            <li>Klik <strong>Sinkronkan Data Awal ke Cloud</strong> di atas untuk mengisi data awal ke Firestore.</li>
+            <li>Buka <strong>Authentication &rarr; Sign-in method</strong> &rarr; klik <strong>Anonymous</strong> &rarr; aktifkan (<strong>Enable</strong>) &rarr; klik <strong>Save</strong>.</li>
+            <li>Buka <strong>Cloud Firestore</strong> (jika belum ada, klik <strong>Create database</strong>), lalu buka tab <strong>Rules</strong>, tempel aturan izin di bawah, dan klik <strong>Publish</strong>.</li>
+            <li>Kembali ke sini dan klik tombol hijau <strong>Tes &amp; Sinkronkan Semua Data Sekarang</strong>.</li>
           </ol>
-          <div id="fb-console-shortcuts" class="pt-1.5 flex flex-wrap gap-2">
+          <div class="rounded-lg bg-slate-900 text-emerald-300 p-2.5 font-mono text-[10px] overflow-x-auto flex items-start justify-between gap-2">
+            <pre id="firestore-rules-snippet" class="whitespace-pre leading-snug">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /artifacts/{appId}/public/data/{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</pre>
+            <button type="button" onclick="copyFirestoreRulesSnippet()" class="shrink-0 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-sans font-bold text-[10px]">
+              Salin Rules
+            </button>
+          </div>
+          <div id="fb-console-shortcuts" class="pt-1 flex flex-wrap gap-2">
             <a id="fb-link-auth" href="https://console.firebase.google.com/project/absensi-smpn1-tempuran/authentication/providers" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold border border-amber-300 transition-colors">
               1. Buka Pengaturan Anonymous Auth &nearr;
             </a>
@@ -1463,6 +1513,7 @@
     import {
       getFirestore,
       doc,
+      getDoc,
       setDoc,
       deleteDoc,
       addDoc,
@@ -1523,6 +1574,13 @@
     let isCloudReady = false;
     let customUploadedMonthsSet = new Set();
     let activeUnsubscribers = [];
+    let cloudDiagnostics = {
+      sdkReady: false,
+      authReady: false,
+      firestoreReady: false,
+      errorCode: "",
+      errorMessage: ""
+    };
 
     // =======================================================================
     // 2. DATA POKOK 39 GURU & PEGAWAI & DATA PRESENSI
@@ -1606,12 +1664,11 @@
           }
         }
 
-        // Realistic sample variations (Lupa Absen 1x scan, DD, DL, CT, CS, CAP, CM)
         if (idx % 4 === 0) {
-          days[5] = { inTime: "06:48", outTime: "0", code: "" }; // Lupa absen pulang
+          days[5] = { inTime: "06:48", outTime: "0", code: "" };
         }
         if (idx % 5 === 1) {
-          days[11] = { inTime: "0", outTime: "15:40", code: "" }; // Lupa absen datang
+          days[11] = { inTime: "0", outTime: "15:40", code: "" };
         }
         if (idx % 6 === 0) {
           days[12] = { inTime: "0", outTime: "0", code: "DD" };
@@ -1658,6 +1715,24 @@
     // =======================================================================
     // 4. FIREBASE REALTIME CONNECTION & AUTHENTICATION
     // =======================================================================
+    function updateAdminCloudAlertBanner() {
+      const banner = document.getElementById("admin-cloud-alert-banner");
+      const detail = document.getElementById("admin-cloud-alert-detail");
+      if (!banner || !detail) return;
+
+      if (!currentUser || currentUser.role !== "admin" || isCloudReady) {
+        banner.classList.add("hidden");
+        return;
+      }
+
+      banner.classList.remove("hidden");
+      if (!cloudDiagnostics.authReady) {
+        detail.innerHTML = `Penyebab: <strong>Anonymous Authentication</strong> di Firebase Console (<code>${activeFirebaseConfig?.projectId || "-"}</code>) belum diaktifkan (${cloudDiagnostics.errorCode || "auth/admin-restricted-operation"}). Akibatnya data baru hanya tersimpan sementara di memori browser ini dan hilang saat dimuat ulang. Klik <strong>Perbaiki Koneksi Cloud</strong> untuk mengaktifkannya.`;
+      } else {
+        detail.innerHTML = `Penyebab: <strong>Cloud Firestore</strong> belum dibuat atau <strong>Firestore Rules</strong> menolak izin tulis (${cloudDiagnostics.errorCode || "permission-denied"}). Klik <strong>Perbaiki Koneksi Cloud</strong>, salin &amp; Publish Rules, lalu klik <strong>Kirim Ulang Data ke Cloud</strong>.`;
+      }
+    }
+
     function updateCloudSyncBadge(state, label) {
       const dot = document.getElementById("cloud-sync-dot");
       const text = document.getElementById("cloud-sync-text");
@@ -1672,13 +1747,47 @@
             ? "text-[10px] font-semibold text-amber-700"
             : "text-[10px] font-semibold text-rose-700";
       }
-      if (!dot) return;
-      if (state === "online") {
-        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
-      } else if (state === "syncing") {
-        dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
-      } else {
-        dot.className = "w-2 h-2 rounded-full bg-rose-400";
+      if (dot) {
+        if (state === "online") {
+          dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        } else if (state === "syncing") {
+          dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
+        } else {
+          dot.className = "w-2 h-2 rounded-full bg-rose-400";
+        }
+      }
+      updateAdminCloudAlertBanner();
+      refreshFirebaseModalDiagnostics();
+    }
+
+    function refreshFirebaseModalDiagnostics() {
+      const sdkEl = document.getElementById("diag-sdk-status");
+      const authEl = document.getElementById("diag-auth-status");
+      const fsEl = document.getElementById("diag-firestore-status");
+      const statusText = document.getElementById("fb-modal-active-project");
+
+      if (sdkEl) {
+        sdkEl.textContent = cloudDiagnostics.sdkReady
+          ? `Terhubung (${activeFirebaseConfig?.projectId})`
+          : "Belum Terhubung";
+        sdkEl.className = cloudDiagnostics.sdkReady ? "text-emerald-700" : "text-rose-700";
+      }
+      if (authEl) {
+        authEl.textContent = cloudDiagnostics.authReady
+          ? `Aktif (UID: ${firebaseUser?.uid?.slice(0, 8)}...)`
+          : `Belum Aktif (${cloudDiagnostics.errorCode || "Perlu Enable"})`;
+        authEl.className = cloudDiagnostics.authReady ? "text-emerald-700" : "text-rose-700";
+      }
+      if (fsEl) {
+        fsEl.textContent = cloudDiagnostics.firestoreReady
+          ? "Aktif & Siap Realtime"
+          : `Belum Siap (${cloudDiagnostics.errorCode || "Cek Rules/DB"})`;
+        fsEl.className = cloudDiagnostics.firestoreReady ? "text-emerald-700" : "text-rose-700";
+      }
+      if (statusText && activeFirebaseConfig) {
+        statusText.textContent = isCloudReady
+          ? `Aktif Realtime • Project: ${activeFirebaseConfig.projectId} • Folder: ${activeAppId}`
+          : `Belum Tersinkron • Project: ${activeFirebaseConfig.projectId} (${cloudDiagnostics.errorCode || "Menunggu Izin Console"})`;
       }
     }
 
@@ -1693,8 +1802,8 @@
       activeUnsubscribers = [];
     }
 
-    function subscribeToRealtimeCollections(authWarning = null) {
-      if (!isCloudReady || !db) return;
+    function subscribeToRealtimeCollections() {
+      if (!db || !firebaseUser) return;
       teardownActiveListeners();
 
       // 1. Realtime Listener untuk Data Pokok Pegawai
@@ -1702,10 +1811,13 @@
       const unsubMaster = onSnapshot(
         masterDocRef,
         snap => {
+          cloudDiagnostics.firestoreReady = true;
+          cloudDiagnostics.errorCode = "";
+          isCloudReady = true;
           updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
           if (snap.exists()) {
             const payload = snap.data();
-            if (Array.isArray(payload?.employees) && payload.employees.length > 0) {
+            if (Array.isArray(payload?.employees)) {
               EMPLOYEES = payload.employees;
               populateEmployeeDropdowns();
               renderMasterEmployeesTable();
@@ -1715,11 +1827,19 @@
                 renderAnnualView();
                 syncLeavePreview();
               }
+              if (!snap.metadata.hasPendingWrites && currentUser) {
+                showToast("Data Guru & Pegawai diperbarui secara realtime dari Cloud!", "info");
+              }
             }
           }
         },
         err => {
-          console.warn("Firestore master_employees listener warning:", err?.code || err);
+          console.warn("Firestore master_employees listener error:", err?.code || err);
+          cloudDiagnostics.firestoreReady = false;
+          cloudDiagnostics.errorCode = err?.code || "permission-denied";
+          cloudDiagnostics.errorMessage = err?.message || "";
+          isCloudReady = false;
+          updateCloudSyncBadge("offline", `Cloud Terblokir (${cloudDiagnostics.errorCode})`);
         }
       );
       activeUnsubscribers.push(unsubMaster);
@@ -1729,16 +1849,22 @@
       const unsubMonths = onSnapshot(
         monthsColRef,
         snapshot => {
+          cloudDiagnostics.firestoreReady = true;
+          cloudDiagnostics.errorCode = "";
+          isCloudReady = true;
           updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+          let hasRemoteChange = false;
           snapshot.docChanges().forEach(change => {
             const mKey = change.doc.id;
             if (change.type === "added" || change.type === "modified") {
               const payload = change.doc.data();
               ATTENDANCE_DB[mKey] = payload?.data || {};
               customUploadedMonthsSet.add(mKey);
+              if (!snapshot.metadata.hasPendingWrites) hasRemoteChange = true;
             } else if (change.type === "removed") {
               delete ATTENDANCE_DB[mKey];
               customUploadedMonthsSet.delete(mKey);
+              if (!snapshot.metadata.hasPendingWrites) hasRemoteChange = true;
             }
           });
 
@@ -1757,18 +1883,18 @@
             renderPresensiView();
             renderAnnualView();
             syncLeavePreview();
+            if (hasRemoteChange) {
+              showToast("Data presensi diperbarui secara realtime dari Cloud!", "info");
+            }
           }
         },
         err => {
-          console.warn("Firestore attendance_months listener warning:", err?.code || err);
-          if (err && err.code === "permission-denied") {
-            isCloudReady = false;
-            if (authWarning === "auth/admin-restricted-operation") {
-              updateCloudSyncBadge("offline", "Aktifkan Anonymous Auth (Admin)");
-            } else {
-              updateCloudSyncBadge("offline", "Atur Firestore Rules (Admin)");
-            }
-          }
+          console.warn("Firestore attendance_months listener error:", err?.code || err);
+          cloudDiagnostics.firestoreReady = false;
+          cloudDiagnostics.errorCode = err?.code || "permission-denied";
+          cloudDiagnostics.errorMessage = err?.message || "";
+          isCloudReady = false;
+          updateCloudSyncBadge("offline", `Cloud Terblokir (${cloudDiagnostics.errorCode})`);
         }
       );
       activeUnsubscribers.push(unsubMonths);
@@ -1787,92 +1913,157 @@
           renderLeaveHistory();
         },
         err => {
-          console.warn("Firestore leave_requests listener warning:", err?.code || err);
+          console.warn("Firestore leave_requests listener error:", err?.code || err);
         }
       );
       activeUnsubscribers.push(unsubLeaves);
     }
 
+    function sanitizeForFirestore(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
     async function saveMonthDataToCloud(monthKey, monthDataObj) {
       customUploadedMonthsSet.add(monthKey);
-      if (!isCloudReady || !db) return;
+      if (!db || !firebaseUser) {
+        isCloudReady = false;
+        updateCloudSyncBadge("offline", "Gagal Simpan (Auth Cloud Belum Aktif)");
+        return false;
+      }
       try {
         const ref = doc(db, "artifacts", activeAppId, "public", "data", "attendance_months", monthKey);
         await setDoc(ref, {
           monthKey,
-          data: monthDataObj || {},
+          data: sanitizeForFirestore(monthDataObj || {}),
           updatedAt: new Date().toISOString()
         });
+        isCloudReady = true;
+        cloudDiagnostics.firestoreReady = true;
+        cloudDiagnostics.errorCode = "";
+        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+        return true;
       } catch (err) {
         console.error("Gagal menyimpan presensi bulan ke Firestore:", err);
-        showToast("Tersimpan lokal, namun gagal sinkron ke Cloud (periksa Firestore Rules).", "error");
+        isCloudReady = false;
+        cloudDiagnostics.firestoreReady = false;
+        cloudDiagnostics.errorCode = err?.code || "write-failed";
+        updateCloudSyncBadge("offline", `Gagal Simpan Cloud (${cloudDiagnostics.errorCode})`);
+        return false;
       }
     }
 
     async function deleteMonthDataFromCloud(monthKey) {
       delete ATTENDANCE_DB[monthKey];
       customUploadedMonthsSet.delete(monthKey);
-      if (!isCloudReady || !db) return;
+      if (!db || !firebaseUser) return false;
       try {
         const ref = doc(db, "artifacts", activeAppId, "public", "data", "attendance_months", monthKey);
         await deleteDoc(ref);
+        return true;
       } catch (err) {
         console.error("Gagal menghapus presensi bulan di Firestore:", err);
+        return false;
       }
     }
 
     async function saveMasterEmployeesToCloud() {
-      if (!isCloudReady || !db) return;
+      if (!db || !firebaseUser) {
+        isCloudReady = false;
+        updateCloudSyncBadge("offline", "Gagal Simpan (Auth Cloud Belum Aktif)");
+        return false;
+      }
       try {
         const ref = doc(db, "artifacts", activeAppId, "public", "data", "config", "master_employees");
         await setDoc(ref, {
-          employees: EMPLOYEES,
+          employees: sanitizeForFirestore(EMPLOYEES),
           updatedAt: new Date().toISOString()
         });
+        isCloudReady = true;
+        cloudDiagnostics.firestoreReady = true;
+        cloudDiagnostics.errorCode = "";
+        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+        return true;
       } catch (err) {
         console.error("Gagal menyimpan data pokok pegawai ke Firestore:", err);
-        showToast("Gagal sinkron Data Pokok ke Cloud (periksa Firestore Rules).", "error");
+        isCloudReady = false;
+        cloudDiagnostics.firestoreReady = false;
+        cloudDiagnostics.errorCode = err?.code || "write-failed";
+        updateCloudSyncBadge("offline", `Gagal Simpan Cloud (${cloudDiagnostics.errorCode})`);
+        return false;
       }
     }
 
     async function saveLeaveRequestToCloud(entry) {
-      if (!isCloudReady || !db) return;
+      if (!db || !firebaseUser) return false;
       try {
         const colRef = collection(db, "artifacts", activeAppId, "public", "data", "leave_requests");
-        await addDoc(colRef, entry);
+        await addDoc(colRef, sanitizeForFirestore(entry));
+        return true;
       } catch (err) {
         console.error("Gagal menyimpan pengajuan cuti ke Firestore:", err);
-        showToast("Pengajuan tersimpan lokal, gagal kirim ke Cloud.", "error");
+        return false;
       }
     }
 
-    async function syncInitialDataToFirebase() {
+    async function syncAllCurrentDataToCloud() {
       if (!isAdminAuthorized()) {
         showToast("Akses ditolak: Hanya Administrator yang dapat menyinkronkan konfigurasi Cloud.", "error");
         return;
       }
-      if (!isCloudReady || !db) {
-        showToast("Belum terhubung ke Firebase. Pastikan Anonymous Auth aktif di Firebase Console.", "error");
+      const feedback = document.getElementById("fb-modal-feedback");
+      updateCloudSyncBadge("syncing", "Menguji & menyinkronkan ke Cloud...");
+
+      if (!firebaseUser) {
+        await initFirebaseRealtime();
+      }
+
+      if (!firebaseUser || !db) {
+        const msg = `Gagal terhubung ke Firebase Auth (${cloudDiagnostics.errorCode || "auth/admin-restricted-operation"}). Pastikan penyedia "Anonymous" sudah di-Enable di Firebase Console -> Authentication -> Sign-in method!`;
+        if (feedback) {
+          feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-rose-50 border border-rose-200 text-rose-800";
+          feedback.textContent = msg;
+          feedback.classList.remove("hidden");
+        }
+        showToast(msg, "error");
         return;
       }
-      try {
-        updateCloudSyncBadge("syncing", "Menyinkronkan data awal...");
-        await saveMasterEmployeesToCloud();
-        const monthKeys = Object.keys(ATTENDANCE_DB);
-        for (const mKey of monthKeys) {
-          await saveMonthDataToCloud(mKey, ATTENDANCE_DB[mKey]);
+
+      const masterOk = await saveMasterEmployeesToCloud();
+      if (!masterOk) {
+        const msg = `Gagal menulis ke Cloud Firestore (${cloudDiagnostics.errorCode}). Pastikan Cloud Firestore sudah dibuat & Rules sudah di-Publish!`;
+        if (feedback) {
+          feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-rose-50 border border-rose-200 text-rose-800";
+          feedback.textContent = msg;
+          feedback.classList.remove("hidden");
         }
-        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
-        showToast(`Berhasil menyinkronkan ${EMPLOYEES.length} pegawai & ${monthKeys.length} bulan ke Firebase!`, "success");
-      } catch (err) {
-        console.error("Sync initial data error:", err);
-        updateCloudSyncBadge("offline", "Gagal Sinkron (Cek Rules)");
-        showToast("Gagal sinkronisasi. Pastikan Anonymous Auth & Firestore Rules aktif.", "error");
+        showToast(msg, "error");
+        return;
       }
+
+      const monthKeys = Object.keys(ATTENDANCE_DB);
+      let syncedMonths = 0;
+      for (const mKey of monthKeys) {
+        const ok = await saveMonthDataToCloud(mKey, ATTENDANCE_DB[mKey]);
+        if (ok) syncedMonths++;
+      }
+
+      subscribeToRealtimeCollections();
+      const successMsg = `SUKSES REALTIME! ${EMPLOYEES.length} data Guru/Pegawai & ${syncedMonths} periode bulan presensi telah tersimpan di Cloud dan langsung sinkron ke semua browser.`;
+      if (feedback) {
+        feedback.className = "rounded-xl p-3 text-[11px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-800";
+        feedback.textContent = successMsg;
+        feedback.classList.remove("hidden");
+      }
+      showToast(successMsg, "success");
+    }
+
+    async function syncInitialDataToFirebase() {
+      await syncAllCurrentDataToCloud();
     }
 
     async function initFirebaseRealtime() {
       if (!activeFirebaseConfig || !activeFirebaseConfig.apiKey || !activeFirebaseConfig.projectId) {
+        cloudDiagnostics = { sdkReady: false, authReady: false, firestoreReady: false, errorCode: "no-config", errorMessage: "" };
         updateCloudSyncBadge("offline", "Mode Lokal (Belum Konek Firebase)");
         return;
       }
@@ -1880,6 +2071,9 @@
       try {
         updateCloudSyncBadge("syncing", `Menghubungkan (${activeFirebaseConfig.projectId})...`);
         teardownActiveListeners();
+        firebaseUser = null;
+        isCloudReady = false;
+
         if (firebaseApp) {
           try {
             await deleteApp(firebaseApp);
@@ -1891,33 +2085,57 @@
         firebaseApp = initializeApp(activeFirebaseConfig, `sipresensi-${Date.now()}`);
         auth = getAuth(firebaseApp);
         db = getFirestore(firebaseApp);
+        cloudDiagnostics.sdkReady = true;
 
         const isCustomUserProject =
           Boolean(loadStoredFirebaseOverride()) ||
           (USER_CUSTOM_FIREBASE_CONFIG.projectId &&
             activeFirebaseConfig.projectId === USER_CUSTOM_FIREBASE_CONFIG.projectId);
 
-        let authWarning = null;
-        try {
-          if (!isCustomUserProject && typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-            const cred = await signInWithCustomToken(auth, __initial_auth_token);
-            firebaseUser = cred.user;
-          } else {
-            const cred = await signInAnonymously(auth);
-            firebaseUser = cred.user;
-          }
-        } catch (authErr) {
-          authWarning = authErr?.code || "auth-error";
-          console.warn("Firebase Auth notice:", authWarning);
+        if (!isCustomUserProject && typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          firebaseUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          firebaseUser = cred.user;
         }
 
+        cloudDiagnostics.authReady = Boolean(firebaseUser);
+        cloudDiagnostics.errorCode = "";
+
+        const masterDocRef = doc(db, "artifacts", activeAppId, "public", "data", "config", "master_employees");
+        const initialSnap = await getDoc(masterDocRef);
+        cloudDiagnostics.firestoreReady = true;
         isCloudReady = true;
+
+        if (initialSnap.exists()) {
+          const payload = initialSnap.data();
+          if (Array.isArray(payload?.employees)) {
+            EMPLOYEES = payload.employees;
+            populateEmployeeDropdowns();
+            renderMasterEmployeesTable();
+            updateLoginCtSummaryCard();
+          }
+        }
+
         updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
-        subscribeToRealtimeCollections(authWarning);
+        subscribeToRealtimeCollections();
       } catch (err) {
-        console.error("Firebase init error:", err);
+        console.warn("Firebase realtime check status:", err?.code || err);
         isCloudReady = false;
-        updateCloudSyncBadge("offline", "Mode Lokal (Cek Konfigurasi)");
+        if (!firebaseUser) {
+          cloudDiagnostics.authReady = false;
+          cloudDiagnostics.firestoreReady = false;
+          cloudDiagnostics.errorCode = err?.code || "auth/admin-restricted-operation";
+          cloudDiagnostics.errorMessage = err?.message || "";
+          updateCloudSyncBadge("offline", "Cloud Belum Aktif (Perlu Setting Admin)");
+        } else {
+          cloudDiagnostics.authReady = true;
+          cloudDiagnostics.firestoreReady = false;
+          cloudDiagnostics.errorCode = err?.code || "permission-denied";
+          cloudDiagnostics.errorMessage = err?.message || "";
+          updateCloudSyncBadge("offline", `Cloud Terblokir (${cloudDiagnostics.errorCode})`);
+        }
       }
     }
 
@@ -2002,6 +2220,26 @@
       }
 
       modal.classList.remove("hidden");
+      refreshFirebaseModalDiagnostics();
+    }
+
+    function copyFirestoreRulesSnippet() {
+      const snippetEl = document.getElementById("firestore-rules-snippet");
+      if (!snippetEl) return;
+      const text = snippetEl.textContent || "";
+      const tempArea = document.createElement("textarea");
+      tempArea.value = text;
+      tempArea.style.position = "fixed";
+      tempArea.style.left = "-9999px";
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand("copy");
+        showToast("Aturan Firestore Rules berhasil disalin! Tempelkan di Firebase Console -> Firestore -> Rules -> Publish.", "success");
+      } catch (e) {
+        showToast("Gagal menyalin otomatis, silakan blok & salin teks Rules secara manual.", "error");
+      }
+      document.body.removeChild(tempArea);
     }
 
     function closeFirebaseConfigModal() {
@@ -2035,10 +2273,15 @@
       }
 
       await initFirebaseRealtime();
-      feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-emerald-50 border border-emerald-200 text-emerald-800";
-      feedback.textContent = `Konfigurasi project "${parsed.projectId}" berhasil diterapkan! Klik "Sinkronkan Data Awal ke Cloud" jika database masih kosong.`;
+      if (isCloudReady) {
+        feedback.className = "rounded-xl p-3 text-[11px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-800";
+        feedback.textContent = `Terhubung Realtime ke project "${parsed.projectId}"! Klik "Tes & Sinkronkan Semua Data Sekarang" jika ingin mengirim data lokal ke Cloud.`;
+        showToast(`Terhubung Realtime ke Firebase Project: ${parsed.projectId}`, "success");
+      } else {
+        feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-amber-50 border border-amber-200 text-amber-900";
+        feedback.textContent = `Konfigurasi "${parsed.projectId}" terbaca, namun izin Cloud belum aktif (${cloudDiagnostics.errorCode}). Ikuti langkah 1 & 2 di atas lalu klik "Tes & Sinkronkan Semua Data Sekarang".`;
+      }
       feedback.classList.remove("hidden");
-      showToast(`Terhubung ke Firebase Project: ${parsed.projectId}`, "success");
     }
 
     function downloadConfiguredHtml() {
@@ -2234,7 +2477,6 @@
       const earliestYear = availableYears.length > 0 ? Math.min(...availableYears, y) : y;
 
       const manualInitialCarry = Math.min(6, Math.max(0, parseInt(emp.initialCarryOver || 0, 10)));
-      // Jika earliestYear < y (misal data 2025 sudah diunggah), tahun paling awal mulai dari kuota dasar 12 hari agar sisa tahun lalu murni dihitung dari penggunaan CT tahun tersebut
       let carryIn = earliestYear < y ? 0 : manualInitialCarry;
       let sourceNote =
         manualInitialCarry > 0
@@ -2538,6 +2780,7 @@
       switchMainTab("presensi");
       renderMasterEmployeesTable();
       initDefaultLeaveDates();
+      updateAdminCloudAlertBanner();
     }
 
     function logoutUser() {
@@ -2547,11 +2790,11 @@
       document.getElementById("app-shell").classList.add("hidden");
       document.getElementById("login-screen").classList.remove("hidden");
       document.getElementById("login-password").value = "";
+      updateAdminCloudAlertBanner();
       switchLoginRole(loginRoleMode);
     }
 
     function switchMainTab(tabName) {
-      // Strictly lock Data Pokok Pegawai & Impor Excel/PDF/Foto for Administrator only
       if ((tabName === "master" || tabName === "import") && (!currentUser || currentUser.role !== "admin")) {
         showToast("Akses ditolak: Menu Data Pokok Pegawai dan Impor dikunci khusus untuk Administrator.", "error");
         tabName = "presensi";
@@ -2760,7 +3003,6 @@
       document.getElementById("emp-role-unit-display").textContent = `${emp.jabatan || "Guru / Pegawai"} • ${emp.unit || "SMP Negeri 1 Tempuran"}`;
       document.getElementById("emp-period-badge").textContent = periodLabel;
 
-      // Update CT Entitlement & Remaining Balance Banner
       const ct = computeEmployeeAnnualCtStats(emp.nip, parseInt(mYear, 10));
       document.getElementById("dash-ct-year-title").textContent = String(ct.year);
       document.getElementById("dash-ct-source-note").textContent = ct.sourceNote;
@@ -2775,7 +3017,6 @@
       document.getElementById("dash-ct-remaining").textContent = `${ct.remaining} Hari`;
       document.getElementById("dash-ct-carry-out").textContent = String(ct.carryOut);
 
-      // Update Monthly KPIs
       const stats = summarizeEmployeeMonth(emp.nip, monthKey);
       document.getElementById("kpi-masuk").textContent = `${stats.masuk} Hari`;
       document.getElementById("kpi-lupa").textContent = `${stats.lupa} Kali`;
@@ -2786,7 +3027,6 @@
       document.getElementById("kpi-cap").textContent = `${stats.cap} Kali`;
       document.getElementById("kpi-cm").textContent = `${stats.cm} Kali`;
 
-      // Lupa Absen Details
       const lupaListEl = document.getElementById("lupa-absen-list");
       if (stats.lupaDetails.length === 0) {
         lupaListEl.innerHTML = `<div class="rounded-xl bg-white/80 border border-amber-200/70 px-3 py-2 text-emerald-700 font-semibold">&#10003; Tidak ada catatan lupa absen datang/pulang pada bulan ini.</div>`;
@@ -2802,7 +3042,6 @@
           .join("");
       }
 
-      // Special Status Details (DD, DL, CT, CS, CAP, CM)
       const specialListEl = document.getElementById("special-status-list");
       if (stats.specialDetails.length === 0) {
         specialListEl.innerHTML = `<div class="rounded-xl bg-white/80 border border-blue-200/70 px-3 py-2 text-slate-600">Tidak ada catatan perjalanan dinas (DD/DL) atau cuti pada bulan ini.</div>`;
@@ -2818,7 +3057,6 @@
           .join("");
       }
 
-      // Daily Attendance Table
       const isAdmin = currentUser.role === "admin";
       const thAdmin = document.getElementById("th-daily-admin-action");
       if (thAdmin) {
@@ -2941,12 +3179,16 @@
       closeEditDayModal();
       renderPresensiView();
       renderAnnualView();
-      await saveMonthDataToCloud(monthKey, ATTENDANCE_DB[monthKey]);
-      showToast("Koreksi presensi harian berhasil disimpan & disinkronkan!", "success");
+      const cloudOk = await saveMonthDataToCloud(monthKey, ATTENDANCE_DB[monthKey]);
+      if (cloudOk) {
+        showToast("Koreksi presensi harian berhasil disimpan & disinkronkan ke Cloud!", "success");
+      } else {
+        showToast("Koreksi tersimpan sementara di browser, namun GAGAL sinkron ke Cloud (Periksa pengaturan Firebase Admin).", "error");
+      }
     }
 
     // =======================================================================
-    // 10. VIEW B: REKAP 1 TAHUN (12 BULAN)
+    // 10. VIEW B: REKAP 1 TAHUN (12 BULAN) & AKUMULASI CT
     // =======================================================================
     function showAnnualAllEmployeesView() {
       if (!currentUser || currentUser.role !== "admin") return;
@@ -2961,10 +3203,9 @@
 
     function goToUploadPrevYear() {
       if (!currentUser || currentUser.role !== "admin") return;
-      const curYr = parseInt(document.getElementById("annual-year-select").value || "2026", 10);
-      const prevYr = String(curYr - 1);
-      const impYearSel = document.getElementById("import-default-year");
-      if (impYearSel) impYearSel.value = prevYr;
+      const selectedYear = parseInt(document.getElementById("annual-year-select")?.value || "2026", 10);
+      document.getElementById("import-default-year").value = String(selectedYear - 1);
+      document.getElementById("import-default-month").value = "01";
       switchMainTab("import");
     }
 
@@ -2972,46 +3213,46 @@
       if (!currentUser) return;
       const yearStr = document.getElementById("annual-year-select")?.value || "2026";
       const yearNum = parseInt(yearStr, 10);
-      const isAdmin = currentUser.role === "admin";
+      const prevYearStr = String(yearNum - 1);
+      const prevYearMonths = countUploadedMonthsInYear(prevYearStr);
 
-      const btnAllEmp = document.getElementById("btn-annual-all-employees");
-      const adminSearchBar = document.getElementById("annual-admin-search-bar");
       const allPanel = document.getElementById("annual-all-employees-panel");
       const singlePanel = document.getElementById("annual-single-panel");
+      const btnAnnualAll = document.getElementById("btn-annual-all-employees");
+      const adminSearchBar = document.getElementById("annual-admin-search-bar");
 
-      if (isAdmin) {
-        btnAllEmp.classList.remove("hidden");
+      if (currentUser.role === "admin") {
+        btnAnnualAll.classList.remove("hidden");
         adminSearchBar.classList.remove("hidden");
       } else {
-        btnAllEmp.classList.add("hidden");
+        btnAnnualAll.classList.add("hidden");
         adminSearchBar.classList.add("hidden");
       }
 
-      if (isAdmin && !selectedAnnualAdminNip) {
+      if (currentUser.role === "admin" && !selectedAnnualAdminNip) {
         allPanel.classList.remove("hidden");
         singlePanel.classList.add("hidden");
 
         document.getElementById("annual-all-table-title").textContent =
           `Total Akumulasi 12 Bulan Seluruh Pegawai — Tahun ${yearStr}`;
 
-        const prevYrMonths = countUploadedMonthsInYear(String(yearNum - 1));
         const prevSourceBadge = document.getElementById("annual-prev-year-source-badge");
-        if (prevSourceBadge) {
-          prevSourceBadge.innerHTML =
-            prevYrMonths > 0
-              ? `<span class="text-emerald-700 font-bold">&#10003; AKUM. Y-1 dihitung otomatis dari data presensi ${yearNum - 1} (${prevYrMonths}/12 bulan terunggah, maks. 6 hari)</span>`
-              : `<span class="text-amber-800 font-bold">Data presensi ${yearNum - 1} belum terunggah (0/12 bulan) — AKUM. Y-1 memakai saldo awal Data Pokok</span>`;
-        }
-
         const btnUploadPrevAll = document.getElementById("btn-upload-prev-year-all");
+        if (prevSourceBadge) {
+          prevSourceBadge.textContent =
+            prevYearMonths > 0
+              ? `Sumber Akum. Y-1: Data Presensi ${prevYearStr} (${prevYearMonths}/12 bulan terunggah)`
+              : `Data Presensi ${prevYearStr} belum diunggah (Akum. Y-1 = 0 kecuali diisi manual)`;
+        }
         if (btnUploadPrevAll) {
-          btnUploadPrevAll.textContent = `Unggah Absensi ${yearNum - 1} →`;
-          btnUploadPrevAll.classList.remove("hidden");
+          btnUploadPrevAll.textContent = `Unggah Absensi ${prevYearStr} →`;
+          if (prevYearMonths === 0) btnUploadPrevAll.classList.remove("hidden");
+          else btnUploadPrevAll.classList.add("hidden");
         }
 
-        const query = (document.getElementById("annual-search-input")?.value || "").trim().toLowerCase();
+        const q = (document.getElementById("annual-search-input")?.value || "").trim().toLowerCase();
         const filtered = EMPLOYEES.filter(
-          e => e.nip.toLowerCase().includes(query) || e.name.toLowerCase().includes(query)
+          e => e.nip.toLowerCase().includes(q) || e.name.toLowerCase().includes(q)
         );
         document.getElementById("annual-admin-badge").textContent = `${filtered.length} Pegawai`;
 
@@ -3019,13 +3260,7 @@
         tbody.innerHTML = "";
 
         filtered.forEach((emp, idx) => {
-          let sumMasuk = 0,
-            sumLupa = 0,
-            sumDd = 0,
-            sumDl = 0,
-            sumCs = 0,
-            sumCap = 0,
-            sumCm = 0;
+          let sumMasuk = 0, sumLupa = 0, sumDd = 0, sumDl = 0, sumCs = 0, sumCap = 0, sumCm = 0;
           for (let m = 1; m <= 12; m++) {
             const mKey = `${yearStr}-${String(m).padStart(2, "0")}`;
             if (ATTENDANCE_DB[mKey]) {
@@ -3043,20 +3278,20 @@
           const tr = document.createElement("tr");
           tr.className = "hover:bg-blue-50/40";
           tr.innerHTML = `
-            <td class="py-2.5 px-4 font-semibold text-slate-500">${idx + 1}</td>
+            <td class="py-2.5 px-4 text-slate-500 font-semibold">${idx + 1}</td>
             <td class="py-2.5 px-4">
               <div class="font-bold text-slate-900">${emp.name}</div>
               <div class="text-[11px] font-mono text-slate-500">${emp.nip}</div>
             </td>
             <td class="py-2.5 px-2.5 text-center font-extrabold text-emerald-700">${sumMasuk}</td>
-            <td class="py-2.5 px-2.5 text-center font-semibold text-amber-600">${sumLupa}</td>
+            <td class="py-2.5 px-2.5 text-center font-bold text-amber-600">${sumLupa}</td>
             <td class="py-2.5 px-2.5 text-center text-blue-700">${sumDd}</td>
             <td class="py-2.5 px-2.5 text-center text-indigo-700">${sumDl}</td>
-            <td class="py-2.5 px-2.5 text-center bg-purple-50/50 font-semibold text-blue-700">+${ct.carryIn}</td>
-            <td class="py-2.5 px-2.5 text-center bg-purple-50/50 font-bold text-purple-900">${ct.totalHak}</td>
-            <td class="py-2.5 px-2.5 text-center bg-purple-50/50 font-bold text-rose-700">${ct.usedCt}</td>
-            <td class="py-2.5 px-2.5 text-center bg-purple-50/50 font-extrabold text-emerald-700">${ct.remaining}</td>
-            <td class="py-2.5 px-2.5 text-center bg-emerald-50/50 font-bold text-emerald-800">${ct.carryOut}</td>
+            <td class="py-2.5 px-2.5 text-center bg-purple-50/60 font-bold text-blue-700">+${ct.carryIn}</td>
+            <td class="py-2.5 px-2.5 text-center bg-purple-50/60 font-extrabold text-purple-950">${ct.totalHak}</td>
+            <td class="py-2.5 px-2.5 text-center bg-purple-50/60 font-bold text-rose-700">${ct.usedCt}</td>
+            <td class="py-2.5 px-2.5 text-center bg-purple-50/60 font-extrabold text-emerald-700">${ct.remaining}</td>
+            <td class="py-2.5 px-2.5 text-center bg-emerald-50/60 font-bold text-emerald-800">${ct.carryOut}</td>
             <td class="py-2.5 px-2.5 text-center bg-rose-50/40 text-rose-700">${sumCs}</td>
             <td class="py-2.5 px-2.5 text-center bg-orange-50/40 text-orange-700">${sumCap}</td>
             <td class="py-2.5 px-2.5 text-center bg-pink-50/40 text-pink-700">${sumCm}</td>
@@ -3076,92 +3311,86 @@
 
       const backBar = document.getElementById("annual-back-bar");
       if (backBar) {
-        if (isAdmin) backBar.classList.remove("hidden");
+        if (currentUser.role === "admin") backBar.classList.remove("hidden");
         else backBar.classList.add("hidden");
       }
 
-      const targetNip = isAdmin ? selectedAnnualAdminNip : currentUser.nip;
+      const targetNip = currentUser.role === "admin" ? selectedAnnualAdminNip : currentUser.nip;
       const emp = EMPLOYEES.find(e => e.nip === targetNip) || EMPLOYEES[0];
       if (!emp) return;
 
-      const ct = computeEmployeeAnnualCtStats(emp.nip, yearNum);
-      document.getElementById("annual-emp-name").textContent = emp.name;
+      document.getElementById("annual-emp-name").textContent = `${emp.name} — Rekapitulasi Tahun ${yearStr}`;
       document.getElementById("annual-emp-nip").textContent = `NIP. ${emp.nip} • ${emp.jabatan || "Guru / Pegawai"}`;
+
+      const ct = computeEmployeeAnnualCtStats(emp.nip, yearNum);
       document.getElementById("annual-ct-carry-in").textContent = String(ct.carryIn);
       document.getElementById("annual-ct-used").textContent = String(ct.usedCt);
       document.getElementById("annual-ct-total-quota").textContent = String(ct.totalHak);
       document.getElementById("annual-ct-left").textContent = String(ct.remaining);
       document.getElementById("annual-ct-carry-out").textContent = String(ct.carryOut);
-      document.getElementById("annual-ct-source-text").textContent = ct.sourceNote;
 
+      const sourceTextEl = document.getElementById("annual-ct-source-text");
       const btnUploadSingle = document.getElementById("btn-upload-prev-year-single");
+      if (sourceTextEl) {
+        sourceTextEl.textContent = `Perhitungan Akumulasi CT ${yearStr}: ${ct.sourceNote}`;
+      }
       if (btnUploadSingle) {
-        if (isAdmin) {
-          btnUploadSingle.textContent = `Unggah Absensi Tahun ${yearNum - 1} →`;
-          btnUploadSingle.classList.remove("hidden");
-        } else {
-          btnUploadSingle.classList.add("hidden");
-        }
+        btnUploadSingle.textContent = `Unggah Absensi ${prevYearStr} →`;
+        if (currentUser.role === "admin" && !ct.prevYearHasData) btnUploadSingle.classList.remove("hidden");
+        else btnUploadSingle.classList.add("hidden");
       }
 
       const tbody = document.getElementById("annual-12month-tbody");
-      const tfoot = document.getElementById("annual-12month-tfoot");
       tbody.innerHTML = "";
+      let totMasuk = 0, totLupa = 0, totDd = 0, totDl = 0, totCt = 0, totCs = 0, totCap = 0, totCm = 0;
 
-      let totMasuk = 0,
-        totLupa = 0,
-        totDd = 0,
-        totDl = 0,
-        totCt = 0,
-        totCs = 0,
-        totCap = 0,
-        totCm = 0;
+      Object.keys(MONTH_NAMES_ID)
+        .sort()
+        .forEach(mCode => {
+          const mKey = `${yearStr}-${mCode}`;
+          const hasData = ATTENDANCE_DB[mKey] && Object.keys(ATTENDANCE_DB[mKey]).length > 0;
+          const st = hasData
+            ? summarizeEmployeeMonth(emp.nip, mKey)
+            : { masuk: 0, lupa: 0, dd: 0, dl: 0, ct: 0, cs: 0, cap: 0, cm: 0 };
 
-      for (let m = 1; m <= 12; m++) {
-        const mCode = String(m).padStart(2, "0");
-        const mKey = `${yearStr}-${mCode}`;
-        const hasData = ATTENDANCE_DB[mKey] && Object.keys(ATTENDANCE_DB[mKey]).length > 0;
-        const st = hasData
-          ? summarizeEmployeeMonth(emp.nip, mKey)
-          : { masuk: 0, lupa: 0, dd: 0, dl: 0, ct: 0, cs: 0, cap: 0, cm: 0 };
+          totMasuk += st.masuk;
+          totLupa += st.lupa;
+          totDd += st.dd;
+          totDl += st.dl;
+          totCt += st.ct;
+          totCs += st.cs;
+          totCap += st.cap;
+          totCm += st.cm;
 
-        totMasuk += st.masuk;
-        totLupa += st.lupa;
-        totDd += st.dd;
-        totDl += st.dl;
-        totCt += st.ct;
-        totCs += st.cs;
-        totCap += st.cap;
-        totCm += st.cm;
+          const tr = document.createElement("tr");
+          tr.className = hasData ? "hover:bg-blue-50/40" : "bg-slate-50/60 text-slate-400";
+          tr.innerHTML = `
+            <td class="py-2.5 px-4 font-bold ${hasData ? "text-slate-800" : "text-slate-400"}">${mCode} — ${MONTH_NAMES_ID[mCode]} ${yearStr}</td>
+            <td class="py-2.5 px-3 text-center">
+              ${
+                hasData
+                  ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">Tersedia</span>`
+                  : `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[11px]">Kosong</span>`
+              }
+            </td>
+            <td class="py-2.5 px-3 text-center font-extrabold ${hasData ? "text-emerald-700" : ""}">${st.masuk}</td>
+            <td class="py-2.5 px-3 text-center font-bold ${st.lupa > 0 ? "text-amber-600" : ""}">${st.lupa}</td>
+            <td class="py-2.5 px-3 text-center">${st.dd}</td>
+            <td class="py-2.5 px-3 text-center">${st.dl}</td>
+            <td class="py-2.5 px-3 text-center font-bold ${st.ct > 0 ? "text-purple-700" : ""}">${st.ct}</td>
+            <td class="py-2.5 px-3 text-center">${st.cs}</td>
+            <td class="py-2.5 px-3 text-center">${st.cap}</td>
+            <td class="py-2.5 px-3 text-center">${st.cm}</td>
+            <td class="py-2.5 px-4 text-right">
+              <button type="button" onclick="jumpToMonthDetail('${emp.nip}', '${mKey}')" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-navy-900 hover:text-white text-[11px] font-semibold text-slate-700">
+                Buka Bulan
+              </button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
 
-        const tr = document.createElement("tr");
-        tr.className = hasData ? "hover:bg-blue-50/40" : "bg-slate-50/60 text-slate-400";
-        tr.innerHTML = `
-          <td class="py-2.5 px-4 font-bold ${hasData ? "text-slate-900" : "text-slate-400"}">${mCode} — ${MONTH_NAMES_ID[mCode]} ${yearStr}</td>
-          <td class="py-2.5 px-3 text-center">
-            ${
-              hasData
-                ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">Tersedia</span>`
-                : `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-medium">Belum Diunggah</span>`
-            }
-          </td>
-          <td class="py-2.5 px-3 text-center font-extrabold ${hasData ? "text-emerald-700" : ""}">${st.masuk}</td>
-          <td class="py-2.5 px-3 text-center font-semibold ${st.lupa > 0 ? "text-amber-600" : ""}">${st.lupa}</td>
-          <td class="py-2.5 px-3 text-center">${st.dd}</td>
-          <td class="py-2.5 px-3 text-center">${st.dl}</td>
-          <td class="py-2.5 px-3 text-center font-bold ${st.ct > 0 ? "text-purple-700" : ""}">${st.ct}</td>
-          <td class="py-2.5 px-3 text-center">${st.cs}</td>
-          <td class="py-2.5 px-3 text-center">${st.cap}</td>
-          <td class="py-2.5 px-3 text-center">${st.cm}</td>
-          <td class="py-2.5 px-4 text-right">
-            <button type="button" onclick="jumpToMonthDetail('${mKey}', '${emp.nip}')" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-navy-900 hover:text-white text-[11px] font-semibold text-slate-700">
-              Buka Bulan
-            </button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      }
-
+      const tfoot = document.getElementById("annual-12month-tfoot");
       tfoot.innerHTML = `
         <tr>
           <td colspan="2" class="py-3 px-4 uppercase tracking-wider text-[11px]">Total Akumulasi Tahun ${yearStr}</td>
@@ -3173,46 +3402,36 @@
           <td class="py-3 px-3 text-center">${totCs}</td>
           <td class="py-3 px-3 text-center">${totCap}</td>
           <td class="py-3 px-3 text-center">${totCm}</td>
-          <td class="py-3 px-4 text-right text-[11px]">Sisa CT: ${ct.remaining} Hr</td>
+          <td class="py-3 px-4 text-right text-[11px] text-blue-200">Sisa CT: ${ct.remaining} hr</td>
         </tr>
       `;
     }
 
-    function jumpToMonthDetail(monthKey, nip) {
+    function jumpToMonthDetail(nip, monthKey) {
       const [yr] = monthKey.split("-");
-      const yearSel = document.getElementById("filter-year");
-      const monthSel = document.getElementById("filter-month");
-      if (yearSel) {
-        yearSel.value = yr;
-        populateMonthFilterForYear(yr);
+      document.getElementById("filter-year").value = yr;
+      populateMonthFilterForYear(yr);
+      document.getElementById("filter-month").value = monthKey;
+      if (currentUser && currentUser.role === "admin") {
+        selectedAdminEmployeeNip = nip;
       }
-      if (monthSel) monthSel.value = monthKey;
-      selectedAdminEmployeeNip = nip;
       switchMainTab("presensi");
     }
 
     function exportAnnualCsv() {
       const yearStr = document.getElementById("annual-year-select")?.value || "2026";
       const yearNum = parseInt(yearStr, 10);
-      const isAdmin = currentUser?.role === "admin";
-      const targetList =
-        isAdmin && !selectedAnnualAdminNip
-          ? EMPLOYEES
-          : [EMPLOYEES.find(e => e.nip === (isAdmin ? selectedAnnualAdminNip : currentUser?.nip)) || EMPLOYEES[0]];
-
-      const lines = [
-        ["NIP", "Nama Pegawai", "Tahun", "Masuk", "Lupa Absen", "DD", "DL", "Akumulasi CT Thn Lalu", "Hak CT Tahun Ini", "CT Terpakai", "Sisa CT", "Bawa Thn Depan", "CS", "CAP", "CM"].join(",")
+      const rows = [
+        ["No", "NIP", "Nama Pegawai", "Jabatan", "Masuk", "Lupa Absen", "DD", "DL", "Akum CT Y-1", "Hak CT", "CT Terpakai", "Sisa CT", "Bawa Y+1", "CS", "CAP", "CM"]
       ];
 
-      targetList.forEach(emp => {
-        if (!emp) return;
-        let sumMasuk = 0,
-          sumLupa = 0,
-          sumDd = 0,
-          sumDl = 0,
-          sumCs = 0,
-          sumCap = 0,
-          sumCm = 0;
+      const list =
+        currentUser && currentUser.role === "admin"
+          ? EMPLOYEES
+          : EMPLOYEES.filter(e => e.nip === currentUser?.nip);
+
+      list.forEach((emp, idx) => {
+        let sumMasuk = 0, sumLupa = 0, sumDd = 0, sumDl = 0, sumCs = 0, sumCap = 0, sumCm = 0;
         for (let m = 1; m <= 12; m++) {
           const mKey = `${yearStr}-${String(m).padStart(2, "0")}`;
           if (ATTENDANCE_DB[mKey]) {
@@ -3227,68 +3446,64 @@
           }
         }
         const ct = computeEmployeeAnnualCtStats(emp.nip, yearNum);
-        lines.push(
-          [
-            `"${emp.nip}"`,
-            `"${emp.name}"`,
-            yearStr,
-            sumMasuk,
-            sumLupa,
-            sumDd,
-            sumDl,
-            ct.carryIn,
-            ct.totalHak,
-            ct.usedCt,
-            ct.remaining,
-            ct.carryOut,
-            sumCs,
-            sumCap,
-            sumCm
-          ].join(",")
-        );
+        rows.push([
+          idx + 1,
+          `"${emp.nip}"`,
+          `"${emp.name}"`,
+          `"${emp.jabatan || ""}"`,
+          sumMasuk,
+          sumLupa,
+          sumDd,
+          sumDl,
+          ct.carryIn,
+          ct.totalHak,
+          ct.usedCt,
+          ct.remaining,
+          ct.carryOut,
+          sumCs,
+          sumCap,
+          sumCm
+        ]);
       });
 
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const csvContent = rows.map(r => r.join(",")).join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Rekap_Presensi_Cuti_${yearStr}.csv`;
+      a.download = `Rekap_Presensi_Cuti_Tahun_${yearStr}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast(`File CSV Rekap Tahun ${yearStr} berhasil diunduh!`, "success");
+      showToast(`Rekap tahun ${yearStr} berhasil diunduh (CSV).`, "success");
     }
 
     // =======================================================================
-    // 11. VIEW C: FORM PENGAJUAN CUTI & PREVIEW SURAT
+    // 11. VIEW C: FORM PENGAJUAN CUTI & SURAT RESMI
     // =======================================================================
     function initDefaultLeaveDates() {
       const startEl = document.getElementById("leave-start");
       const endEl = document.getElementById("leave-end");
-      if (!startEl || !endEl) return;
-      if (!startEl.value) {
-        const todayIso = new Date().toISOString().slice(0, 10);
-        startEl.value = todayIso;
-        endEl.value = todayIso;
-      }
+      if (startEl && !startEl.value) startEl.value = "2026-08-24";
+      if (endEl && !endEl.value) endEl.value = "2026-08-24";
       calculateLeaveDays();
     }
 
     function calculateLeaveDays() {
-      const startVal = document.getElementById("leave-start")?.value;
-      const endVal = document.getElementById("leave-end")?.value;
+      const sVal = document.getElementById("leave-start")?.value;
+      const eVal = document.getElementById("leave-end")?.value;
       const daysInput = document.getElementById("leave-days");
-      if (startVal && endVal && daysInput) {
-        const d1 = new Date(startVal + "T00:00:00");
-        const d2 = new Date(endVal + "T00:00:00");
-        if (d2 >= d1) {
+      if (sVal && eVal && daysInput) {
+        const d1 = new Date(sVal);
+        const d2 = new Date(eVal);
+        if (!isNaN(d1) && !isNaN(d2) && d2 >= d1) {
           let workDays = 0;
-          const cursor = new Date(d1);
-          while (cursor <= d2) {
-            const dow = cursor.getDay();
+          const cur = new Date(d1);
+          while (cur <= d2) {
+            const dow = cur.getDay();
             if (dow !== 0 && dow !== 6) workDays++;
-            cursor.setDate(cursor.getDate() + 1);
+            cur.setDate(cur.getDate() + 1);
           }
           daysInput.value = Math.max(1, workDays);
         }
@@ -3296,43 +3511,41 @@
       syncLeavePreview();
     }
 
-    function formatIndoDateFromIso(isoStr) {
-      if (!isoStr) return "-";
-      const parts = isoStr.split("-");
-      if (parts.length !== 3) return isoStr;
+    function formatDateIndo(dateStr) {
+      if (!dateStr) return "-";
+      const parts = dateStr.split("-");
+      if (parts.length !== 3) return dateStr;
       return `${parts[2]} ${MONTH_NAMES_ID[parts[1]] || parts[1]} ${parts[0]}`;
     }
 
-    let lastSyncedLeaveEmpNip = "";
     function syncLeavePreview() {
-      const empSel = document.getElementById("leave-emp-select");
-      if (!empSel) return;
-      const nip = empSel.value || currentUser?.nip || EMPLOYEES[0]?.nip;
-      const emp = EMPLOYEES.find(e => e.nip === nip) || EMPLOYEES[0];
+      const empNip = document.getElementById("leave-emp-select")?.value || EMPLOYEES[0]?.nip;
+      const emp = EMPLOYEES.find(e => e.nip === empNip) || EMPLOYEES[0];
       if (!emp) return;
 
-      if (lastSyncedLeaveEmpNip !== emp.nip) {
-        lastSyncedLeaveEmpNip = emp.nip;
-        document.getElementById("leave-jabatan").value = emp.jabatan || "Guru / Tenaga Kependidikan";
-        document.getElementById("leave-masa-kerja").value = emp.masaKerja || "10 Tahun 04 Bulan";
-        document.getElementById("leave-unit").value = emp.unit || "SMP Negeri 1 Tempuran";
+      const jabatan = document.getElementById("leave-jabatan")?.value || emp.jabatan || "Guru / Tenaga Kependidikan";
+      const masaKerja = document.getElementById("leave-masa-kerja")?.value || emp.masaKerja || "10 Tahun 00 Bulan";
+      const unit = document.getElementById("leave-unit")?.value || emp.unit || "SMP Negeri 1 Tempuran";
+      const leaveType = document.getElementById("leave-type")?.value || "CT";
+      const reason = document.getElementById("leave-reason")?.value || "-";
+      const startVal = document.getElementById("leave-start")?.value || "";
+      const endVal = document.getElementById("leave-end")?.value || "";
+      const daysVal = parseInt(document.getElementById("leave-days")?.value || "1", 10);
+      const address = document.getElementById("leave-address")?.value || "-";
+      const phone = document.getElementById("leave-phone")?.value || "-";
+      const supName = document.getElementById("leave-supervisor-name")?.value || "-";
+      const supNip = document.getElementById("leave-supervisor-nip")?.value || "-";
+
+      const leaveYear = startVal ? parseInt(startVal.split("-")[0], 10) : 2026;
+      const ct = computeEmployeeAnnualCtStats(emp.nip, leaveYear);
+
+      const yrLabel = document.getElementById("leave-ct-year-label");
+      const balDetail = document.getElementById("leave-ct-balance-detail");
+      if (yrLabel) yrLabel.textContent = String(leaveYear);
+      if (balDetail) {
+        balDetail.textContent = `CT Kemarin: +${ct.carryIn} hr + Cuti Sekarang: ${ct.baseQuota} hr = Hak ${ct.totalHak} hr (Terpakai: ${ct.usedCt} hr, Sisa Tersedia: ${ct.remaining} hr)`;
       }
 
-      const jabatan = document.getElementById("leave-jabatan").value;
-      const masaKerja = document.getElementById("leave-masa-kerja").value;
-      const unit = document.getElementById("leave-unit").value;
-      const leaveType = document.getElementById("leave-type").value;
-      const reason = document.getElementById("leave-reason").value;
-      const startIso = document.getElementById("leave-start").value;
-      const endIso = document.getElementById("leave-end").value;
-      const daysVal = Math.max(1, parseInt(document.getElementById("leave-days").value || "1", 10));
-      const address = document.getElementById("leave-address").value;
-      const phone = document.getElementById("leave-phone").value;
-      const supName = document.getElementById("leave-supervisor-name").value;
-      const supNip = document.getElementById("leave-supervisor-nip").value;
-
-      const todayIso = new Date().toISOString().slice(0, 10);
-      document.getElementById("prev-letter-date").textContent = formatIndoDateFromIso(todayIso);
       document.getElementById("prev-unit-target").textContent = `Kepala ${unit}`;
       document.getElementById("prev-emp-name").textContent = emp.name;
       document.getElementById("prev-emp-nip").textContent = emp.nip;
@@ -3340,41 +3553,59 @@
       document.getElementById("prev-masa-kerja").textContent = masaKerja;
       document.getElementById("prev-unit").textContent = unit;
 
-      ["CT", "CB", "CS", "CAP", "CM", "CLTN"].forEach(code => {
-        const cell = document.getElementById(`chk-${code}`);
-        if (cell) cell.innerHTML = code === leaveType ? "&#10003;" : "-";
+      ["CT", "CB", "CS", "CM", "CAP", "CLTN"].forEach(code => {
+        const el = document.getElementById(`chk-${code}`);
+        if (el) el.innerHTML = code === leaveType ? "&#10003;" : "-";
       });
 
-      document.getElementById("prev-reason").textContent = reason || "-";
-      document.getElementById("prev-days").textContent = `${daysVal} hari`;
-      document.getElementById("prev-start").textContent = formatIndoDateFromIso(startIso);
-      document.getElementById("prev-end").textContent = formatIndoDateFromIso(endIso);
-      document.getElementById("prev-address").textContent = address || "-";
-      document.getElementById("prev-phone").textContent = phone || "-";
+      document.getElementById("prev-reason").textContent = reason;
+      document.getElementById("prev-days").textContent = `${daysVal} hari kerja`;
+      document.getElementById("prev-start").textContent = formatDateIndo(startVal);
+      document.getElementById("prev-end").textContent = formatDateIndo(endVal);
+      document.getElementById("prev-address").textContent = address;
+      document.getElementById("prev-phone").textContent = phone;
       document.getElementById("prev-sign-emp-name").textContent = emp.name;
       document.getElementById("prev-sign-emp-nip").textContent = emp.nip;
-      document.getElementById("prev-supervisor-name").textContent = supName || "-";
-      document.getElementById("prev-supervisor-nip").textContent = supNip || "-";
+      document.getElementById("prev-supervisor-name").textContent = supName;
+      document.getElementById("prev-supervisor-nip").textContent = supNip;
 
-      const leaveYear = startIso ? parseInt(startIso.split("-")[0], 10) : 2026;
-      const ct = computeEmployeeAnnualCtStats(emp.nip, leaveYear);
-      const afterLeaveRemaining = leaveType === "CT" ? Math.max(0, ct.remaining - daysVal) : ct.remaining;
+      const remainingAfter = leaveType === "CT" ? Math.max(0, ct.remaining - daysVal) : ct.remaining;
+      const ctNotesEl = document.getElementById("prev-ct-notes");
+      if (ctNotesEl) {
+        ctNotesEl.innerHTML = `
+          <div>• Sisa CT Tahun Sebelumnya (N-1, maks 6 hari): <strong>${ct.carryIn} hari</strong></div>
+          <div>• Hak CT Tahun Berjalan (N = ${leaveYear}): <strong>${ct.baseQuota} hari</strong> (Total Hak: <strong>${ct.totalHak} hari</strong>)</div>
+          <div>• Sisa CT Sebelum Pengajuan: <strong>${ct.remaining} hari</strong> &rarr; Sisa Setelah Pengajuan: <strong>${remainingAfter} hari</strong></div>
+        `;
+      }
+    }
 
-      document.getElementById("leave-ct-year-label").textContent = String(leaveYear);
-      document.getElementById("leave-ct-balance-detail").textContent =
-        `CT Kemarin: +${ct.carryIn} hr + Cuti Sekarang: ${ct.baseQuota} hr = Hak ${ct.totalHak} hr − Terpakai ${ct.usedCt} hr = Sisa ${ct.remaining} hr`;
-
-      document.getElementById("prev-ct-notes").innerHTML = `
-        <div>• Sisa CT Tahun Sebelumnya (N-1, maks 6 hari): <strong>${ct.carryIn} hari</strong></div>
-        <div>• Hak CT Tahun Berjalan (N = ${leaveYear}): <strong>${ct.baseQuota} hari</strong> (Total Hak: <strong>${ct.totalHak} hari</strong>)</div>
-        <div>• CT Sudah Terpakai: <strong>${ct.usedCt} hari</strong> &bull; Sisa Tersedia: <strong>${ct.remaining} hari</strong> (Setelah pengajuan ini: <strong>${afterLeaveRemaining} hari</strong>)</div>
-      `;
+    function renderLeaveHistory() {
+      const container = document.getElementById("leave-history-list");
+      if (!container) return;
+      if (LEAVE_HISTORY.length === 0) {
+        container.innerHTML = `<p class="text-slate-500">Belum ada pengajuan cuti yang tersimpan.</p>`;
+        return;
+      }
+      container.innerHTML = LEAVE_HISTORY.slice(0, 10)
+        .map(
+          item => `
+          <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-slate-900">${item.name}</span>
+              <span class="text-slate-500">(${item.nip})</span>
+              <div class="text-[11px] text-slate-600">${item.leaveType} • ${item.startDate} s/d ${item.endDate} (${item.days} hari) — ${item.reason}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px]">Tersimpan</span>
+          </div>`
+        )
+        .join("");
     }
 
     async function handleLeaveFormSubmit(event) {
       event.preventDefault();
-      const nip = document.getElementById("leave-emp-select").value;
-      const emp = EMPLOYEES.find(e => e.nip === nip) || EMPLOYEES[0];
+      const empNip = document.getElementById("leave-emp-select").value;
+      const emp = EMPLOYEES.find(e => e.nip === empNip) || EMPLOYEES[0];
       const entry = {
         nip: emp.nip,
         name: emp.name,
@@ -3388,67 +3619,48 @@
 
       LEAVE_HISTORY.unshift(entry);
       renderLeaveHistory();
-      await saveLeaveRequestToCloud(entry);
-      showToast(`Pengajuan cuti (${entry.leaveType}) untuk ${entry.name} berhasil disimpan!`, "success");
-    }
-
-    function renderLeaveHistory() {
-      const container = document.getElementById("leave-history-list");
-      if (!container) return;
-      if (!LEAVE_HISTORY || LEAVE_HISTORY.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-500">Belum ada pengajuan cuti baru pada sesi ini.</p>`;
-        return;
+      const cloudOk = await saveLeaveRequestToCloud(entry);
+      if (cloudOk) {
+        showToast(`Pengajuan cuti (${entry.leaveType}) untuk ${entry.name} berhasil disimpan ke Cloud!`, "success");
+      } else {
+        showToast(`Pengajuan cuti (${entry.leaveType}) tersimpan di layar ini (Cloud belum aktif).`, "info");
       }
-      container.innerHTML = LEAVE_HISTORY.slice(0, 10)
-        .map(
-          item => `
-          <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
-              <span class="font-bold text-slate-900">${item.name}</span>
-              <span class="font-mono text-[11px] text-slate-500">(${item.nip})</span>
-              <div class="text-[11px] text-slate-600">${formatIndoDateFromIso(item.startDate)} s/d ${formatIndoDateFromIso(item.endDate)} (${item.days} hari) — ${item.reason}</div>
-            </div>
-            <span class="px-2.5 py-1 rounded-lg bg-purple-100 text-purple-900 font-bold text-[11px]">${item.leaveType}</span>
-          </div>`
-        )
-        .join("");
     }
 
     // =======================================================================
-    // 12. VIEW D: DATA POKOK PEGAWAI & EXCEL UPLOAD/DOWNLOAD/TEMPLATE (ADMIN)
+    // 12. VIEW D: DATA POKOK PEGAWAI & EXCEL UPLOAD/DOWNLOAD (ADMIN ONLY)
     // =======================================================================
     function renderMasterEmployeesTable() {
       const tbody = document.getElementById("master-employees-tbody");
       if (!tbody) return;
-      if (!currentUser || currentUser.role !== "admin") {
-        tbody.innerHTML = "";
-        return;
-      }
-      const query = (document.getElementById("master-search-input")?.value || "").trim().toLowerCase();
-      const filtered = EMPLOYEES.filter(e =>
-        e.nip.toLowerCase().includes(query) ||
-        e.name.toLowerCase().includes(query) ||
-        (e.jabatan || "").toLowerCase().includes(query)
+      const q = (document.getElementById("master-search-input")?.value || "").trim().toLowerCase();
+      const filtered = EMPLOYEES.filter(
+        e =>
+          e.nip.toLowerCase().includes(q) ||
+          e.name.toLowerCase().includes(q) ||
+          (e.jabatan || "").toLowerCase().includes(q)
       );
 
-      document.getElementById("master-count-badge").textContent = `${filtered.length} Pegawai Terdaftar`;
+      const badge = document.getElementById("master-count-badge");
+      if (badge) badge.textContent = `${filtered.length} Pegawai Terdaftar`;
+
       tbody.innerHTML = "";
-      filtered.forEach((emp, i) => {
+      filtered.forEach((emp, idx) => {
         const tr = document.createElement("tr");
-        tr.className = "hover:bg-slate-50";
+        tr.className = "hover:bg-blue-50/40";
         tr.innerHTML = `
-          <td class="py-2.5 px-4 font-semibold text-slate-500">${i + 1}</td>
+          <td class="py-2.5 px-4 font-semibold text-slate-500">${idx + 1}</td>
           <td class="py-2.5 px-4 font-mono font-semibold text-slate-800">${emp.nip}</td>
           <td class="py-2.5 px-4 font-bold text-slate-900">${emp.name}</td>
           <td class="py-2.5 px-4 text-slate-700">${emp.jabatan || "-"}</td>
-          <td class="py-2.5 px-4 text-slate-600">${emp.unit || "-"}</td>
+          <td class="py-2.5 px-4 text-slate-700">${emp.unit || "SMP Negeri 1 Tempuran"}</td>
           <td class="py-2.5 px-4 text-slate-600">${emp.masaKerja || "-"}</td>
-          <td class="py-2.5 px-3 text-center font-bold text-purple-800">${emp.initialCarryOver || 0} hr</td>
+          <td class="py-2.5 px-3 text-center font-bold text-purple-800">+${emp.initialCarryOver || 0} hr</td>
           <td class="py-2.5 px-4 text-right space-x-1">
-            <button type="button" onclick="openMasterEmployeeModal('${emp.nip}')" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-navy-900 hover:text-white text-[11px] font-semibold">
-              Edit
+            <button type="button" onclick="openMasterEmployeeModal('${emp.nip}')" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-navy-900 hover:text-white text-[11px] font-semibold text-slate-700">
+              Ubah
             </button>
-            <button type="button" onclick="deleteMasterEmployee('${emp.nip}')" class="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 text-[11px] font-semibold">
+            <button type="button" onclick="deleteMasterEmployee('${emp.nip}')" class="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-[11px] font-semibold text-rose-700">
               Hapus
             </button>
           </td>
@@ -3462,93 +3674,74 @@
         showToast("Akses ditolak: Hanya Administrator yang diizinkan mengunduh template.", "error");
         return;
       }
-      if (!window.XLSX) {
-        showToast("Library Excel sedang dimuat, silakan coba beberapa detik lagi.", "error");
-        return;
-      }
-
       const templateRows = [
-        ["No", "NIP", "Nama Lengkap", "Jabatan", "Unit Kerja", "Masa Kerja", "Akumulasi Sisa CT Tahun Lalu"],
-        [1, "'198104172009031008", "CONTOH NAMA GURU, S.Pd.", "Guru Muda", "SMP Negeri 1 Tempuran", "17 Tahun 05 Bulan", 4],
-        [2, "'198804022014061001", "CONTOH NAMA PEGAWAI", "Staf Tata Usaha", "SMP Negeri 1 Tempuran", "12 Tahun 02 Bulan", 2]
+        {
+          No: 1,
+          NIP: "196705121992031008",
+          "Nama Lengkap": "Drs. H. SUPRIYADI, M.Pd.",
+          Jabatan: "Kepala Sekolah",
+          "Unit Kerja": "SMP Negeri 1 Tempuran",
+          "Masa Kerja": "34 Tahun 05 Bulan",
+          "Akumulasi Awal CT (0-6)": 0
+        },
+        {
+          No: 2,
+          NIP: "198104172009031008",
+          "Nama Lengkap": "NAMA GURU / PEGAWAI BERIKUTNYA",
+          Jabatan: "Guru Muda",
+          "Unit Kerja": "SMP Negeri 1 Tempuran",
+          "Masa Kerja": "15 Tahun 00 Bulan",
+          "Akumulasi Awal CT (0-6)": 0
+        }
       ];
 
       const guideRows = [
-        ["Kolom", "Keterangan Pengisian"],
-        ["NIP", "Isi 18 digit NIP tanpa spasi (diawali tanda petik ' atau format Text agar angka tidak berubah di Excel). Digunakan sebagai Username & Password login."],
-        ["Nama Lengkap", "Nama lengkap beserta gelar akademik sesuai SK / daftar presensi."],
-        ["Jabatan", "Contoh: Kepala Sekolah, Guru Madya, Guru Muda, Guru Pertama, Guru PPPK, Kepala Tata Usaha, Staf TU."],
-        ["Unit Kerja", "Nama sekolah / unit kerja (contoh: SMP Negeri 1 Tempuran)."],
-        ["Masa Kerja", "Contoh: 15 Tahun 06 Bulan."],
-        ["Akumulasi Sisa CT Tahun Lalu", "Angka 0 sampai 6 (sisa Cuti Tahunan dari tahun sebelumnya yang terbawa ke tahun berjalan, maksimal 6 hari)."]
+        { Kolom: "NIP", Keterangan: "Isi 18 digit NIP tanpa spasi (digunakan sebagai Username & Password login)." },
+        { Kolom: "Nama Lengkap", Keterangan: "Isi nama lengkap beserta gelar akademik." },
+        { Kolom: "Jabatan", Keterangan: "Contoh: Kepala Sekolah, Guru Madya, Guru Muda, Guru Pertama, Guru PPPK, Staf TU." },
+        { Kolom: "Unit Kerja", Keterangan: "Contoh: SMP Negeri 1 Tempuran." },
+        { Kolom: "Masa Kerja", Keterangan: "Contoh: 15 Tahun 04 Bulan." },
+        { Kolom: "Akumulasi Awal CT (0-6)", Keterangan: "Isi angka 0 s/d 6 jika tidak mengunggah absensi tahun sebelumnya; isi 0 jika data absensi tahun lalu diunggah." }
       ];
 
       const wb = XLSX.utils.book_new();
-      const wsData = XLSX.utils.aoa_to_sheet(templateRows);
-      wsData["!cols"] = [
-        { wch: 6 },
-        { wch: 24 },
-        { wch: 34 },
-        { wch: 26 },
-        { wch: 26 },
-        { wch: 20 },
-        { wch: 28 }
-      ];
+      const wsData = XLSX.utils.json_to_sheet(templateRows);
+      wsData["!cols"] = [{ wch: 5 }, { wch: 22 }, { wch: 32 }, { wch: 24 }, { wch: 26 }, { wch: 20 }, { wch: 22 }];
+      const wsGuide = XLSX.utils.json_to_sheet(guideRows);
+      wsGuide["!cols"] = [{ wch: 24 }, { wch: 75 }];
+
       XLSX.utils.book_append_sheet(wb, wsData, "Data_Guru_Pegawai");
-
-      const wsGuide = XLSX.utils.aoa_to_sheet(guideRows);
-      wsGuide["!cols"] = [{ wch: 28 }, { wch: 85 }];
       XLSX.utils.book_append_sheet(wb, wsGuide, "Petunjuk_Pengisian");
-
       XLSX.writeFile(wb, "Template_Data_Pokok_Guru_Pegawai.xlsx");
       showToast("Template Excel Data Pokok Guru & Pegawai berhasil diunduh!", "success");
     }
 
     function downloadMasterEmployeesExcel() {
       if (!currentUser || currentUser.role !== "admin") {
-        showToast("Akses ditolak: Hanya Administrator yang diizinkan mengunduh data pegawai.", "error");
+        showToast("Akses ditolak: Hanya Administrator yang diizinkan mengunduh data.", "error");
         return;
       }
-      if (!window.XLSX) {
-        showToast("Library Excel sedang dimuat, silakan coba beberapa detik lagi.", "error");
-        return;
-      }
-
-      const rows = [
-        ["No", "NIP", "Nama Lengkap", "Jabatan", "Unit Kerja", "Masa Kerja", "Akumulasi Sisa CT Tahun Lalu"]
-      ];
-      EMPLOYEES.forEach((emp, idx) => {
-        rows.push([
-          idx + 1,
-          String(emp.nip),
-          emp.name,
-          emp.jabatan || "Guru / Tenaga Kependidikan",
-          emp.unit || "SMP Negeri 1 Tempuran",
-          emp.masaKerja || "10 Tahun 00 Bulan",
-          Number(emp.initialCarryOver || 0)
-        ]);
-      });
+      const rows = EMPLOYEES.map((emp, idx) => ({
+        No: idx + 1,
+        NIP: emp.nip,
+        "Nama Lengkap": emp.name,
+        Jabatan: emp.jabatan || "Guru / Tenaga Kependidikan",
+        "Unit Kerja": emp.unit || "SMP Negeri 1 Tempuran",
+        "Masa Kerja": emp.masaKerja || "10 Tahun 00 Bulan",
+        "Akumulasi Awal CT (0-6)": emp.initialCarryOver || 0
+      }));
 
       const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.aoa_to_sheet(rows);
-      ws["!cols"] = [
-        { wch: 6 },
-        { wch: 24 },
-        { wch: 34 },
-        { wch: 26 },
-        { wch: 26 },
-        { wch: 20 },
-        { wch: 28 }
-      ];
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [{ wch: 5 }, { wch: 22 }, { wch: 32 }, { wch: 24 }, { wch: 26 }, { wch: 20 }, { wch: 22 }];
       XLSX.utils.book_append_sheet(wb, ws, "Data_Guru_Pegawai");
-
       XLSX.writeFile(wb, "Data_Pokok_Guru_Pegawai_SMPN1_Tempuran.xlsx");
-      showToast(`Berhasil mengunduh ${EMPLOYEES.length} data pegawai ke Excel!`, "success");
+      showToast(`Berhasil mengunduh ${EMPLOYEES.length} data Guru & Pegawai ke Excel!`, "success");
     }
 
     async function handleMasterExcelUpload(event) {
       if (!currentUser || currentUser.role !== "admin") {
-        showToast("Akses ditolak: Hanya Administrator yang diizinkan mengunggah data pegawai.", "error");
+        showToast("Akses ditolak: Upload Data Pokok Pegawai hanya untuk Administrator.", "error");
         event.target.value = "";
         return;
       }
@@ -3559,95 +3752,68 @@
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: "array" });
         const firstSheet = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "", raw: false });
+        const jsonRows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
 
-        let headerIdx = -1;
-        let colMap = { nip: 1, name: 2, jabatan: 3, unit: 4, masaKerja: 5, carryOver: 6 };
-
-        for (let r = 0; r < Math.min(rows.length, 6); r++) {
-          const rowCells = rows[r].map(c => String(c || "").trim().toLowerCase());
-          const foundNip = rowCells.findIndex(c => c.includes("nip"));
-          const foundName = rowCells.findIndex(c => c.includes("nama"));
-          if (foundNip >= 0 && foundName >= 0) {
-            headerIdx = r;
-            colMap.nip = foundNip;
-            colMap.name = foundName;
-            const foundJab = rowCells.findIndex(c => c.includes("jabatan") || c.includes("pangkat") || c.includes("status"));
-            const foundUnit = rowCells.findIndex(c => c.includes("unit") || c.includes("instansi") || c.includes("sekolah"));
-            const foundMasa = rowCells.findIndex(c => c.includes("masa"));
-            const foundCt = rowCells.findIndex(c => c.includes("akum") || c.includes("sisa") || c.includes("cuti") || c.includes("ct"));
-            if (foundJab >= 0) colMap.jabatan = foundJab;
-            if (foundUnit >= 0) colMap.unit = foundUnit;
-            if (foundMasa >= 0) colMap.masaKerja = foundMasa;
-            if (foundCt >= 0) colMap.carryOver = foundCt;
-            break;
-          }
-        }
-
-        const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
         const parsedEmployees = [];
-        const seenNips = new Set();
+        jsonRows.forEach(row => {
+          const keys = Object.keys(row);
+          const findVal = patterns => {
+            const matchedKey = keys.find(k => patterns.some(p => k.toLowerCase().includes(p)));
+            return matchedKey ? String(row[matchedKey] ?? "").trim() : "";
+          };
 
-        for (let r = startRow; r < rows.length; r++) {
-          const row = rows[r];
-          if (!Array.isArray(row)) continue;
-          const rawNip = String(row[colMap.nip] || "").replace(/^'+/, "").replace(/\s+/g, "").trim();
-          const digitsNip = rawNip.replace(/\D/g, "");
-          const rawName = String(row[colMap.name] || "").trim();
+          const rawNip = findVal(["nip"]).replace(/['"\s]/g, "");
+          const rawName = findVal(["nama"]);
+          if (!rawNip || !rawName || rawNip.length < 8) return;
 
-          if (!digitsNip || digitsNip.length < 8 || !rawName) continue;
-          if (seenNips.has(digitsNip)) continue;
-          seenNips.add(digitsNip);
-
-          const jabatan = String(row[colMap.jabatan] || "").trim() || "Guru / Tenaga Kependidikan";
-          const unit = String(row[colMap.unit] || "").trim() || "SMP Negeri 1 Tempuran";
-          const masaKerja = String(row[colMap.masaKerja] || "").trim() || "10 Tahun 00 Bulan";
-          const rawCarry = parseInt(String(row[colMap.carryOver] || "0").replace(/\D/g, ""), 10);
+          const jabatan = findVal(["jabatan"]) || "Guru / Tenaga Kependidikan";
+          const unit = findVal(["unit", "instansi", "sekolah"]) || "SMP Negeri 1 Tempuran";
+          const masaKerja = findVal(["masa"]) || "10 Tahun 00 Bulan";
+          const rawCarry = parseInt(findVal(["akum", "ct", "sisa"]) || "0", 10);
           const initialCarryOver = isNaN(rawCarry) ? 0 : Math.min(6, Math.max(0, rawCarry));
 
           parsedEmployees.push({
-            nip: digitsNip,
+            nip: rawNip,
             name: rawName,
             jabatan,
             unit,
             masaKerja,
             initialCarryOver
           });
-        }
+        });
 
         if (parsedEmployees.length === 0) {
-          showToast("Tidak ditemukan baris NIP & Nama yang valid pada file Excel tersebut. Pastikan format sesuai Template Excel.", "error");
+          showToast("Tidak ditemukan baris NIP & Nama yang valid di dalam file Excel.", "error");
           event.target.value = "";
           return;
         }
 
         pendingMasterExcelRows = parsedEmployees;
         document.getElementById("master-excel-preview-subtitle").textContent =
-          `File: ${file.name} • Ditemukan ${parsedEmployees.length} baris Guru & Pegawai valid`;
+          `File: ${file.name} • Ditemukan ${parsedEmployees.length} data Guru & Pegawai valid`;
 
-        const previewTbody = document.getElementById("master-excel-preview-tbody");
-        previewTbody.innerHTML = "";
-        parsedEmployees.forEach((emp, i) => {
-          const tr = document.createElement("tr");
-          tr.innerHTML = `
-            <td class="py-2 px-3 text-slate-500">${i + 1}</td>
-            <td class="py-2 px-3 font-mono font-semibold text-slate-800">${emp.nip}</td>
-            <td class="py-2 px-3 font-bold text-slate-900">${emp.name}</td>
-            <td class="py-2 px-3 text-slate-700">${emp.jabatan}</td>
-            <td class="py-2 px-3 text-slate-600">${emp.unit}</td>
-            <td class="py-2 px-3 text-slate-600">${emp.masaKerja}</td>
-            <td class="py-2 px-3 text-center font-bold text-purple-800">${emp.initialCarryOver} hr</td>
-          `;
-          previewTbody.appendChild(tr);
-        });
+        const tbody = document.getElementById("master-excel-preview-tbody");
+        tbody.innerHTML = parsedEmployees
+          .map(
+            (e, idx) => `
+            <tr>
+              <td class="py-2 px-3 text-slate-500">${idx + 1}</td>
+              <td class="py-2 px-3 font-mono font-semibold text-slate-800">${e.nip}</td>
+              <td class="py-2 px-3 font-bold text-slate-900">${e.name}</td>
+              <td class="py-2 px-3 text-slate-700">${e.jabatan}</td>
+              <td class="py-2 px-3 text-slate-700">${e.unit}</td>
+              <td class="py-2 px-3 text-slate-600">${e.masaKerja}</td>
+              <td class="py-2 px-3 text-center font-bold text-purple-800">+${e.initialCarryOver}</td>
+            </tr>`
+          )
+          .join("");
 
         document.getElementById("master-excel-preview-modal").classList.remove("hidden");
       } catch (err) {
-        console.error("Error parsing master Excel:", err);
-        showToast("Gagal membaca file Excel. Pastikan file berformat .xlsx atau .xls yang valid.", "error");
-      } finally {
-        event.target.value = "";
+        console.error("Error parsing Master Excel:", err);
+        showToast("Gagal membaca file Excel. Pastikan format file .xlsx atau .xls valid.", "error");
       }
+      event.target.value = "";
     }
 
     function closeMasterExcelPreviewModal() {
@@ -3683,8 +3849,12 @@
       updateLoginCtSummaryCard();
       renderPresensiView();
       renderAnnualView();
-      await saveMasterEmployeesToCloud();
-      showToast(`Berhasil menyimpan ${countSaved} data Guru & Pegawai dan menyinkronkan ke Cloud!`, "success");
+      const cloudOk = await saveMasterEmployeesToCloud();
+      if (cloudOk) {
+        showToast(`Berhasil menyimpan ${countSaved} data Guru & Pegawai secara permanen ke Cloud!`, "success");
+      } else {
+        showToast(`Data ${countSaved} pegawai tampil sementara di layar, namun GAGAL tersimpan ke Cloud (${cloudDiagnostics.errorCode}). Klik "Perbaiki Koneksi Cloud"!`, "error");
+      }
     }
 
     function openMasterEmployeeModal(nip = null) {
@@ -3749,8 +3919,12 @@
       closeMasterEmployeeModal();
       populateEmployeeDropdowns();
       renderMasterEmployeesTable();
-      await saveMasterEmployeesToCloud();
-      showToast("Data pokok pegawai berhasil disimpan & disinkronkan!", "success");
+      const cloudOk = await saveMasterEmployeesToCloud();
+      if (cloudOk) {
+        showToast("Data pokok pegawai berhasil disimpan permanen ke Cloud!", "success");
+      } else {
+        showToast(`Tersimpan sementara di browser, namun GAGAL sinkron ke Cloud (${cloudDiagnostics.errorCode}).`, "error");
+      }
     }
 
     async function deleteMasterEmployee(nip) {
@@ -3761,8 +3935,12 @@
       EMPLOYEES = EMPLOYEES.filter(e => e.nip !== nip);
       populateEmployeeDropdowns();
       renderMasterEmployeesTable();
-      await saveMasterEmployeesToCloud();
-      showToast("Data pegawai dihapus & diperbarui di Cloud.", "success");
+      const cloudOk = await saveMasterEmployeesToCloud();
+      if (cloudOk) {
+        showToast("Data pegawai dihapus permanen & diperbarui di Cloud.", "success");
+      } else {
+        showToast(`Terhapus sementara di layar, namun GAGAL tersimpan ke Cloud (${cloudDiagnostics.errorCode}). Klik "Perbaiki Koneksi Cloud"!`, "error");
+      }
     }
 
     // =======================================================================
@@ -3854,7 +4032,6 @@
             const cellVal = String(row[cIdx] || "").trim();
             const nextCellVal = nextRow && !nextRowHasNip ? String(nextRow[cIdx] || "").trim() : "";
 
-            // Handle 2-row format (row 1 = Datang, row 2 = Pulang) if cellVal has single time and nextCellVal has time
             if (
               nextCellVal &&
               /^([01]?\d|2[0-3])[:.][0-5]\d$/.test(cellVal) &&
@@ -4076,7 +4253,7 @@
         tbody.appendChild(tr);
       });
 
-      if (origMonth) {
+      if (origMonth !== undefined) {
         ATTENDANCE_DB[activeKey] = origMonth;
       } else {
         delete ATTENDANCE_DB[activeKey];
@@ -4089,20 +4266,18 @@
     }
 
     async function commitParsedPdfImport() {
-      if (!currentUser || currentUser.role !== "admin") {
-        showToast("Akses ditolak: Hanya Administrator yang diizinkan menyimpan hasil impor.", "error");
-        return;
-      }
-      if (!pendingImportPreview) return;
+      if (!currentUser || currentUser.role !== "admin" || !pendingImportPreview) return;
       const { batchByMonthKey } = pendingImportPreview;
       const savedKeys = Object.keys(batchByMonthKey).sort();
+      let syncedCount = 0;
 
       for (const monthKey of savedKeys) {
         const records = batchByMonthKey[monthKey];
         if (!records || Object.keys(records).length === 0) continue;
         if (!ATTENDANCE_DB[monthKey]) ATTENDANCE_DB[monthKey] = {};
         Object.assign(ATTENDANCE_DB[monthKey], records);
-        await saveMonthDataToCloud(monthKey, ATTENDANCE_DB[monthKey]);
+        const ok = await saveMonthDataToCloud(monthKey, ATTENDANCE_DB[monthKey]);
+        if (ok) syncedCount++;
       }
 
       cancelPdfPreview();
@@ -4110,7 +4285,12 @@
       updateLoginCtSummaryCard();
       renderPresensiView();
       renderAnnualView();
-      showToast(`Berhasil menyimpan & menyinkronkan ${savedKeys.length} periode bulan (${savedKeys.join(", ")}) secara realtime!`, "success");
+
+      if (syncedCount === savedKeys.length && savedKeys.length > 0) {
+        showToast(`Berhasil menyimpan & menyinkronkan ${savedKeys.length} periode bulan (${savedKeys.join(", ")}) secara realtime ke Cloud!`, "success");
+      } else {
+        showToast(`Data terbaca di layar, namun GAGAL tersimpan permanen ke Cloud (${cloudDiagnostics.errorCode}). Klik "Perbaiki Koneksi Cloud"!`, "error");
+      }
     }
 
     async function clearSavedImportedMonths() {
@@ -4198,7 +4378,9 @@
       closeFirebaseConfigModal,
       applyCustomFirebaseFromModal,
       downloadConfiguredHtml,
-      syncInitialDataToFirebase
+      syncInitialDataToFirebase,
+      syncAllCurrentDataToCloud,
+      copyFirestoreRulesSnippet
     });
 
     // Initialize UI & Firebase Realtime on Load
