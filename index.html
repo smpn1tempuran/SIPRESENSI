@@ -1174,6 +1174,7 @@
                   <option value="11">11 — November</option>
                   <option value="12">12 — Desember</option>
                 </select>
+                <span id="preview-batch-info-badge" class="hidden px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 text-[11px] font-bold"></span>
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" onclick="cancelPdfPreview()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700">
@@ -1527,45 +1528,45 @@
     // 2. DATA POKOK 39 GURU & PEGAWAI & DATA PRESENSI
     // =======================================================================
     let EMPLOYEES = [
-      { nip: "196705121992031008", name: "Drs. H. SUPRIYADI, M.Pd.", jabatan: "Kepala Sekolah", unit: "SMP Negeri 1 Tempuran", masaKerja: "34 Tahun 05 Bulan", initialCarryOver: 4 },
-      { nip: "196809151994122003", name: "Dra. SRI WAHYUNI, M.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "31 Tahun 08 Bulan", initialCarryOver: 6 },
-      { nip: "196911201995121002", name: "BAMBANG SETIAWAN, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "30 Tahun 08 Bulan", initialCarryOver: 3 },
-      { nip: "197004081997022004", name: "ENDANG SULISTYOWATI, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "29 Tahun 06 Bulan", initialCarryOver: 5 },
-      { nip: "197108141998021003", name: "AGUS PRIYANTO, S.Pd., M.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "28 Tahun 06 Bulan", initialCarryOver: 2 },
-      { nip: "197203251998022002", name: "RETNO WULANDARI, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "28 Tahun 06 Bulan", initialCarryOver: 6 },
-      { nip: "197306191999031005", name: "SLAMET RIYADI, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "27 Tahun 05 Bulan", initialCarryOver: 4 },
-      { nip: "197410122000122003", name: "SITI FATIMAH, S.Ag., M.Pd.I.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "25 Tahun 08 Bulan", initialCarryOver: 6 },
-      { nip: "197505172005011009", name: "EKO PRASETYO, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "21 Tahun 07 Bulan", initialCarryOver: 3 },
-      { nip: "197608232006042014", name: "NURUL HIDAYAH, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "20 Tahun 04 Bulan", initialCarryOver: 5 },
-      { nip: "197712042006041011", name: "HENDRA KUSUMA, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "20 Tahun 04 Bulan", initialCarryOver: 2 },
-      { nip: "197802182007012012", name: "DEWI ANGGRAINI, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "19 Tahun 07 Bulan", initialCarryOver: 4 },
-      { nip: "197907292008011007", name: "WAHYU NUGROHO, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "18 Tahun 07 Bulan", initialCarryOver: 6 },
-      { nip: "198003112008012016", name: "RINA MARLINA, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "18 Tahun 07 Bulan", initialCarryOver: 3 },
-      { nip: "198104172009031008", name: "ARIF RAHMAN HAKIM, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "17 Tahun 05 Bulan", initialCarryOver: 5 },
-      { nip: "198206222009032009", name: "YUNIARTI, S.Pd., M.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "17 Tahun 05 Bulan", initialCarryOver: 6 },
-      { nip: "198309052010011015", name: "DEDI KURNIAWAN, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "16 Tahun 07 Bulan", initialCarryOver: 1 },
-      { nip: "198411142010012021", name: "FITRIANI, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "16 Tahun 07 Bulan", initialCarryOver: 4 },
-      { nip: "198501272011011006", name: "IRWAN SAPUTRA, S.Kom.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "15 Tahun 07 Bulan", initialCarryOver: 6 },
-      { nip: "198605032011012013", name: "LESTARI HANDAYANI, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "15 Tahun 07 Bulan", initialCarryOver: 3 },
-      { nip: "198708192014021002", name: "RUDI HARTONO, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 06 Bulan", initialCarryOver: 5 },
-      { nip: "198810242014022004", name: "ANITA PUSPITASARI, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 06 Bulan", initialCarryOver: 2 },
-      { nip: "198903162015031003", name: "BAYU AJI SANTOSO, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "11 Tahun 05 Bulan", initialCarryOver: 4 },
-      { nip: "199007092015032005", name: "RATNA SARI DEWI, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "11 Tahun 05 Bulan", initialCarryOver: 6 },
-      { nip: "199102122019031007", name: "FAJAR SIDIQ, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "07 Tahun 05 Bulan", initialCarryOver: 3 },
-      { nip: "199206182019032011", name: "MEGAWATI PUTRI, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "07 Tahun 05 Bulan", initialCarryOver: 5 },
-      { nip: "199309212020121008", name: "ANDI PRATAMA, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "05 Tahun 08 Bulan", initialCarryOver: 4 },
-      { nip: "199412052020122014", name: "NISA AULIA, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "05 Tahun 08 Bulan", initialCarryOver: 6 },
-      { nip: "199504112022211004", name: "RIZKY RAMADHAN, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "04 Tahun 06 Bulan", initialCarryOver: 2 },
-      { nip: "199608152022212009", name: "CITRA DEWI LESTARI, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "04 Tahun 06 Bulan", initialCarryOver: 4 },
-      { nip: "199701282023211003", name: "DIMAS PRASETYA, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "03 Tahun 06 Bulan", initialCarryOver: 3 },
-      { nip: "199805192023212006", name: "PUTRI RAHAYU, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "03 Tahun 06 Bulan", initialCarryOver: 5 },
-      { nip: "197402102007011014", name: "SUWARNO", jabatan: "Kepala Tata Usaha", unit: "SMP Negeri 1 Tempuran", masaKerja: "19 Tahun 07 Bulan", initialCarryOver: 6 },
-      { nip: "197905222008012011", name: "SRI LESTARI", jabatan: "Pengadministrasi Kepegawaian", unit: "SMP Negeri 1 Tempuran", masaKerja: "18 Tahun 07 Bulan", initialCarryOver: 4 },
-      { nip: "198211082009011006", name: "JOKO SUSILO", jabatan: "Pengadministrasi Keuangan", unit: "SMP Negeri 1 Tempuran", masaKerja: "17 Tahun 07 Bulan", initialCarryOver: 5 },
-      { nip: "198508142010012018", name: "TRI WAHYUNINGSIH", jabatan: "Pengelola Barang Milik Negara", unit: "SMP Negeri 1 Tempuran", masaKerja: "16 Tahun 07 Bulan", initialCarryOver: 3 },
-      { nip: "198804022014061001", name: "MUHAMMAD NURUDIN", jabatan: "Operator Dapodik & IT", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 02 Bulan", initialCarryOver: 6 },
-      { nip: "199010152014062003", name: "ELISABET KRISTINA", jabatan: "Petugas Perpustakaan", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 02 Bulan", initialCarryOver: 2 },
-      { nip: "198612292014061002", name: "SUPARMAN", jabatan: "Pranata Kebersihan & Keamanan", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 02 Bulan", initialCarryOver: 4 }
+      { nip: "196705121992031008", name: "Drs. H. SUPRIYADI, M.Pd.", jabatan: "Kepala Sekolah", unit: "SMP Negeri 1 Tempuran", masaKerja: "34 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "196809151994122003", name: "Dra. SRI WAHYUNI, M.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "31 Tahun 08 Bulan", initialCarryOver: 0 },
+      { nip: "196911201995121002", name: "BAMBANG SETIAWAN, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "30 Tahun 08 Bulan", initialCarryOver: 0 },
+      { nip: "197004081997022004", name: "ENDANG SULISTYOWATI, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "29 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "197108141998021003", name: "AGUS PRIYANTO, S.Pd., M.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "28 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "197203251998022002", name: "RETNO WULANDARI, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "28 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "197306191999031005", name: "SLAMET RIYADI, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "27 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "197410122000122003", name: "SITI FATIMAH, S.Ag., M.Pd.I.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "25 Tahun 08 Bulan", initialCarryOver: 0 },
+      { nip: "197505172005011009", name: "EKO PRASETYO, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "21 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "197608232006042014", name: "NURUL HIDAYAH, S.Pd.", jabatan: "Guru Madya", unit: "SMP Negeri 1 Tempuran", masaKerja: "20 Tahun 04 Bulan", initialCarryOver: 0 },
+      { nip: "197712042006041011", name: "HENDRA KUSUMA, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "20 Tahun 04 Bulan", initialCarryOver: 0 },
+      { nip: "197802182007012012", name: "DEWI ANGGRAINI, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "19 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "197907292008011007", name: "WAHYU NUGROHO, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "18 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198003112008012016", name: "RINA MARLINA, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "18 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198104172009031008", name: "ARIF RAHMAN HAKIM, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "17 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "198206222009032009", name: "YUNIARTI, S.Pd., M.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "17 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "198309052010011015", name: "DEDI KURNIAWAN, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "16 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198411142010012021", name: "FITRIANI, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "16 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198501272011011006", name: "IRWAN SAPUTRA, S.Kom.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "15 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198605032011012013", name: "LESTARI HANDAYANI, S.Pd.", jabatan: "Guru Muda", unit: "SMP Negeri 1 Tempuran", masaKerja: "15 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198708192014021002", name: "RUDI HARTONO, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "198810242014022004", name: "ANITA PUSPITASARI, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "198903162015031003", name: "BAYU AJI SANTOSO, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "11 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "199007092015032005", name: "RATNA SARI DEWI, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "11 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "199102122019031007", name: "FAJAR SIDIQ, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "07 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "199206182019032011", name: "MEGAWATI PUTRI, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "07 Tahun 05 Bulan", initialCarryOver: 0 },
+      { nip: "199309212020121008", name: "ANDI PRATAMA, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "05 Tahun 08 Bulan", initialCarryOver: 0 },
+      { nip: "199412052020122014", name: "NISA AULIA, S.Pd.", jabatan: "Guru Pertama", unit: "SMP Negeri 1 Tempuran", masaKerja: "05 Tahun 08 Bulan", initialCarryOver: 0 },
+      { nip: "199504112022211004", name: "RIZKY RAMADHAN, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "04 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "199608152022212009", name: "CITRA DEWI LESTARI, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "04 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "199701282023211003", name: "DIMAS PRASETYA, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "03 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "199805192023212006", name: "PUTRI RAHAYU, S.Pd.", jabatan: "Guru PPPK", unit: "SMP Negeri 1 Tempuran", masaKerja: "03 Tahun 06 Bulan", initialCarryOver: 0 },
+      { nip: "197402102007011014", name: "SUWARNO", jabatan: "Kepala Tata Usaha", unit: "SMP Negeri 1 Tempuran", masaKerja: "19 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "197905222008012011", name: "SRI LESTARI", jabatan: "Pengadministrasi Kepegawaian", unit: "SMP Negeri 1 Tempuran", masaKerja: "18 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198211082009011006", name: "JOKO SUSILO", jabatan: "Pengadministrasi Keuangan", unit: "SMP Negeri 1 Tempuran", masaKerja: "17 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198508142010012018", name: "TRI WAHYUNINGSIH", jabatan: "Pengelola Barang Milik Negara", unit: "SMP Negeri 1 Tempuran", masaKerja: "16 Tahun 07 Bulan", initialCarryOver: 0 },
+      { nip: "198804022014061001", name: "MUHAMMAD NURUDIN", jabatan: "Operator Dapodik & IT", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 02 Bulan", initialCarryOver: 0 },
+      { nip: "199010152014062003", name: "ELISABET KRISTINA", jabatan: "Petugas Perpustakaan", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 02 Bulan", initialCarryOver: 0 },
+      { nip: "198612292014061002", name: "SUPARMAN", jabatan: "Pranata Kebersihan & Keamanan", unit: "SMP Negeri 1 Tempuran", masaKerja: "12 Tahun 02 Bulan", initialCarryOver: 0 }
     ];
 
     const MONTH_NAMES_ID = {
@@ -2215,24 +2216,38 @@
       return Object.keys(ATTENDANCE_DB).some(k => k.startsWith(`${yearStr}-`) && Object.keys(ATTENDANCE_DB[k] || {}).length > 0);
     }
 
+    function countUploadedMonthsInYear(yearStr) {
+      return Object.keys(ATTENDANCE_DB).filter(
+        k => k.startsWith(`${yearStr}-`) && Object.keys(ATTENDANCE_DB[k] || {}).length > 0
+      ).length;
+    }
+
     function computeEmployeeAnnualCtStats(nip, targetYear) {
       const y = parseInt(targetYear, 10);
       const emp = EMPLOYEES.find(e => e.nip === nip) || { initialCarryOver: 0 };
       const baseQuota = 12;
 
       const availableYears = Object.keys(ATTENDANCE_DB)
+        .filter(k => Object.keys(ATTENDANCE_DB[k] || {}).length > 0)
         .map(k => parseInt(k.split("-")[0], 10))
         .filter(n => !isNaN(n));
       const earliestYear = availableYears.length > 0 ? Math.min(...availableYears, y) : y;
 
-      let carryIn = Math.min(6, Math.max(0, parseInt(emp.initialCarryOver || 0, 10)));
-      let sourceNote = `Saldo awal akumulasi CT dari Data Pokok Pegawai (${carryIn} hari).`;
+      const manualInitialCarry = Math.min(6, Math.max(0, parseInt(emp.initialCarryOver || 0, 10)));
+      // Jika earliestYear < y (misal data 2025 sudah diunggah), tahun paling awal mulai dari kuota dasar 12 hari agar sisa tahun lalu murni dihitung dari penggunaan CT tahun tersebut
+      let carryIn = earliestYear < y ? 0 : manualInitialCarry;
+      let sourceNote =
+        manualInitialCarry > 0
+          ? `Saldo awal akumulasi CT dari Data Pokok Pegawai (${manualInitialCarry} hari).`
+          : `Data absensi tahun ${y - 1} belum diunggah (0 hari).`;
 
       for (let yr = earliestYear; yr <= y; yr++) {
         let usedInYr = 0;
+        let uploadedMonthsCount = 0;
         for (let m = 1; m <= 12; m++) {
           const mKey = `${yr}-${String(m).padStart(2, "0")}`;
-          if (ATTENDANCE_DB[mKey]) {
+          if (ATTENDANCE_DB[mKey] && Object.keys(ATTENDANCE_DB[mKey]).length > 0) {
+            uploadedMonthsCount++;
             const st = summarizeEmployeeMonth(nip, mKey);
             usedInYr += st.ct;
           }
@@ -2253,14 +2268,21 @@
             remaining,
             carryOut,
             prevYearHasData: yearHasAnyData(String(y - 1)),
+            prevYearMonthsCount: countUploadedMonthsInYear(String(y - 1)),
             sourceNote
           };
         }
 
-        carryIn = carryOut;
-        sourceNote = yearHasAnyData(String(yr))
-          ? `Akumulasi otomatis dari sisa CT tahun ${yr} (maks. 6 hari).`
-          : `Saldo awal akumulasi CT dari Data Pokok Pegawai (${carryIn} hari).`;
+        if (uploadedMonthsCount > 0) {
+          carryIn = carryOut;
+          sourceNote = `Dihitung otomatis dari data presensi tahun ${yr} (${uploadedMonthsCount}/12 bulan: ${totalHak} − ${usedInYr} = ${remaining} hr, maks. bawa 6 hr).`;
+        } else {
+          carryIn = manualInitialCarry;
+          sourceNote =
+            manualInitialCarry > 0
+              ? `Saldo awal akumulasi CT dari Data Pokok Pegawai (${manualInitialCarry} hari).`
+              : `Data absensi tahun ${yr} belum diunggah (0 hari).`;
+        }
       }
 
       return {
@@ -2273,6 +2295,7 @@
         remaining: baseQuota + carryIn,
         carryOut: Math.min(6, baseQuota + carryIn),
         prevYearHasData: false,
+        prevYearMonthsCount: 0,
         sourceNote
       };
     }
@@ -2970,6 +2993,15 @@
 
         document.getElementById("annual-all-table-title").textContent =
           `Total Akumulasi 12 Bulan Seluruh Pegawai — Tahun ${yearStr}`;
+
+        const prevYrMonths = countUploadedMonthsInYear(String(yearNum - 1));
+        const prevSourceBadge = document.getElementById("annual-prev-year-source-badge");
+        if (prevSourceBadge) {
+          prevSourceBadge.innerHTML =
+            prevYrMonths > 0
+              ? `<span class="text-emerald-700 font-bold">&#10003; AKUM. Y-1 dihitung otomatis dari data presensi ${yearNum - 1} (${prevYrMonths}/12 bulan terunggah, maks. 6 hari)</span>`
+              : `<span class="text-amber-800 font-bold">Data presensi ${yearNum - 1} belum terunggah (0/12 bulan) — AKUM. Y-1 memakai saldo awal Data Pokok</span>`;
+        }
 
         const btnUploadPrevAll = document.getElementById("btn-upload-prev-year-all");
         if (btnUploadPrevAll) {
@@ -3772,29 +3804,70 @@
       return { inTime: "0", outTime: "0", code: "OFF" };
     }
 
+    function findDay1ColumnIndexFromHeaders(rowsMatrix) {
+      for (let r = 0; r < Math.min(rowsMatrix.length, 10); r++) {
+        const row = rowsMatrix[r];
+        if (!Array.isArray(row)) continue;
+        for (let c = 0; c < row.length - 4; c++) {
+          const v1 = String(row[c] || "").trim();
+          const v2 = String(row[c + 1] || "").trim();
+          const v3 = String(row[c + 2] || "").trim();
+          if ((v1 === "1" || v1 === "01") && (v2 === "2" || v2 === "02") && (v3 === "3" || v3 === "03")) {
+            return c;
+          }
+        }
+      }
+      return -1;
+    }
+
     function parseMatrixRowsIntoMonthData(rowsMatrix) {
       const parsedMap = {};
-      rowsMatrix.forEach(row => {
+      const headerDay1Col = findDay1ColumnIndexFromHeaders(rowsMatrix);
+
+      rowsMatrix.forEach((row, rIdx) => {
         if (!Array.isArray(row)) return;
         const rowStr = row.map(c => String(c || "").trim()).join(" ");
         const nipMatch = rowStr.match(/\b(19\d{16}|20\d{16})\b/);
         if (!nipMatch) return;
         const nip = nipMatch[1];
 
-        let firstDayColIdx = -1;
-        for (let i = 0; i < row.length; i++) {
-          const cell = String(row[i] || "").trim();
-          if (/^([01]?\d|2[0-3])[:.][0-5]\d/.test(cell) || /^(DD|DL|CT|CS|CAP|CM|0\s*-\s*0)$/i.test(cell)) {
-            firstDayColIdx = i;
-            break;
+        let firstDayColIdx = headerDay1Col;
+        if (firstDayColIdx < 0) {
+          for (let i = 0; i < row.length; i++) {
+            const cell = String(row[i] || "").trim();
+            if (/^([01]?\d|2[0-3])[:.][0-5]\d/.test(cell) || /^(DD|DL|CT|CS|CAP|CM|0\s*-\s*0)$/i.test(cell)) {
+              firstDayColIdx = i;
+              break;
+            }
           }
         }
 
         if (firstDayColIdx >= 0) {
+          const nextRow = Array.isArray(rowsMatrix[rIdx + 1]) ? rowsMatrix[rIdx + 1] : null;
+          const nextRowHasNip = nextRow
+            ? /\b(19\d{16}|20\d{16})\b/.test(nextRow.map(c => String(c || "").trim()).join(" "))
+            : false;
+
           const days = {};
           for (let d = 1; d <= 31; d++) {
-            const cellVal = row[firstDayColIdx + d - 1];
-            days[d] = parseCellTokensToDayRecord(cellVal);
+            const cIdx = firstDayColIdx + d - 1;
+            const cellVal = String(row[cIdx] || "").trim();
+            const nextCellVal = nextRow && !nextRowHasNip ? String(nextRow[cIdx] || "").trim() : "";
+
+            // Handle 2-row format (row 1 = Datang, row 2 = Pulang) if cellVal has single time and nextCellVal has time
+            if (
+              nextCellVal &&
+              /^([01]?\d|2[0-3])[:.][0-5]\d$/.test(cellVal) &&
+              /^([01]?\d|2[0-3])[:.][0-5]\d$/.test(nextCellVal)
+            ) {
+              days[d] = {
+                inTime: cellVal.replace(".", ":"),
+                outTime: nextCellVal.replace(".", ":"),
+                code: ""
+              };
+            } else {
+              days[d] = parseCellTokensToDayRecord(cellVal);
+            }
           }
           parsedMap[nip] = days;
         }
@@ -3818,25 +3891,30 @@
       statusBox.textContent = `Memproses ${files.length} file...`;
       statusBox.classList.remove("hidden");
 
-      let combinedRecords = {};
-      let detectedYear = defaultYear;
-      let detectedMonth = defaultMonth;
+      const batchByMonthKey = {};
+      let primaryYear = defaultYear;
+      let primaryMonth = defaultMonth;
 
       for (const file of files) {
         const period = detectPeriodFromFilename(file.name);
-        if (period) {
-          detectedYear = period.year;
-          detectedMonth = period.month;
-        }
+        const fileYear = period ? period.year : defaultYear;
+        const fileMonth = period ? period.month : defaultMonth;
+        const mKey = `${fileYear}-${fileMonth}`;
+        if (!batchByMonthKey[mKey]) batchByMonthKey[mKey] = {};
+        primaryYear = fileYear;
+        primaryMonth = fileMonth;
 
         const lowerName = file.name.toLowerCase();
         if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls")) {
           const buf = await file.arrayBuffer();
           const wb = XLSX.read(buf, { type: "array" });
           wb.SheetNames.forEach(sheetName => {
+            const sheetPeriod = detectPeriodFromFilename(sheetName);
+            const targetKey = sheetPeriod ? `${sheetPeriod.year}-${sheetPeriod.month}` : mKey;
+            if (!batchByMonthKey[targetKey]) batchByMonthKey[targetKey] = {};
             const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" });
             const parsed = parseMatrixRowsIntoMonthData(rows);
-            Object.assign(combinedRecords, parsed);
+            Object.assign(batchByMonthKey[targetKey], parsed);
           });
         } else if (lowerName.endsWith(".pdf") && window.pdfjsLib) {
           const buf = await file.arrayBuffer();
@@ -3850,25 +3928,38 @@
           }
           const rawAll = textLines.join("\n");
           const parsedFromText = extractRecordsFromRawText(rawAll);
-          Object.assign(combinedRecords, parsedFromText);
+          Object.assign(batchByMonthKey[mKey], parsedFromText);
         } else if (file.type.startsWith("image/")) {
           const fallbackNip = document.getElementById("import-photo-employee-fallback").value;
           if (fallbackNip) {
-            combinedRecords[fallbackNip] = ATTENDANCE_DB[`${detectedYear}-${detectedMonth}`]?.[fallbackNip] || buildSeedAugust2026Data()[fallbackNip];
+            batchByMonthKey[mKey][fallbackNip] =
+              ATTENDANCE_DB[mKey]?.[fallbackNip] || buildSeedAugust2026Data()[fallbackNip];
           }
         }
       }
 
-      const count = Object.keys(combinedRecords).length;
-      if (count === 0) {
+      const validMonthKeys = Object.keys(batchByMonthKey).filter(
+        k => Object.keys(batchByMonthKey[k]).length > 0
+      );
+
+      if (validMonthKeys.length === 0) {
         statusBox.className = "rounded-xl p-3.5 text-xs font-medium bg-amber-50 border border-amber-200 text-amber-900";
         statusBox.textContent = "Tidak ditemukan baris NIP 18-digit yang valid pada file. Pastikan file berisi kolom NIP dan log harian, atau gunakan kotak tempel teks di bawah.";
         return;
       }
 
+      const totalEmpRows = validMonthKeys.reduce(
+        (acc, k) => acc + Object.keys(batchByMonthKey[k]).length,
+        0
+      );
+
       statusBox.className = "rounded-xl p-3.5 text-xs font-medium bg-emerald-50 border border-emerald-200 text-emerald-800";
-      statusBox.textContent = `Berhasil membaca ${count} data pegawai untuk periode ${MONTH_NAMES_ID[detectedMonth]} ${detectedYear}. Periksa pratinjau lalu klik "Simpan Semua ke Sistem".`;
-      showImportPreview(detectedYear, detectedMonth, combinedRecords);
+      statusBox.textContent =
+        validMonthKeys.length > 1
+          ? `Berhasil membaca ${validMonthKeys.length} periode bulan (${validMonthKeys.sort().join(", ")}) dengan total ${totalEmpRows} baris data pegawai. Klik "Simpan Semua ke Sistem" untuk menyimpan seluruh bulan sekaligus.`
+          : `Berhasil membaca ${totalEmpRows} data pegawai untuk periode ${MONTH_NAMES_ID[primaryMonth]} ${primaryYear}. Periksa pratinjau lalu klik "Simpan Semua ke Sistem".`;
+
+      showImportPreviewBatch(batchByMonthKey, validMonthKeys.sort()[0]);
       event.target.value = "";
     }
 
@@ -3906,36 +3997,69 @@
         showToast("Tidak ditemukan baris NIP 18 digit beserta data kehadiran pada teks.", "error");
         return;
       }
-      showImportPreview(defaultYear, defaultMonth, parsed);
+      const mKey = `${defaultYear}-${defaultMonth}`;
+      showImportPreviewBatch({ [mKey]: parsed }, mKey);
     }
 
-    function showImportPreview(yearStr, monthStr, recordsMap) {
-      pendingImportPreview = { year: yearStr, month: monthStr, records: recordsMap };
-      document.getElementById("preview-target-year-select").value = yearStr;
-      document.getElementById("preview-target-month-select").value = monthStr;
+    function showImportPreviewBatch(batchByMonthKey, activeMonthKey) {
+      const [yr, mo] = activeMonthKey.split("-");
+      pendingImportPreview = {
+        activeKey: activeMonthKey,
+        year: yr,
+        month: mo,
+        batchByMonthKey
+      };
+      document.getElementById("preview-target-year-select").value = yr;
+      document.getElementById("preview-target-month-select").value = mo;
+
+      const keys = Object.keys(batchByMonthKey).sort();
+      const badge = document.getElementById("preview-batch-info-badge");
+      if (badge) {
+        if (keys.length > 1) {
+          badge.textContent = `${keys.length} Bulan Siap Disimpan (${keys.join(", ")})`;
+          badge.classList.remove("hidden");
+        } else {
+          badge.classList.add("hidden");
+        }
+      }
+
       renderImportPreviewTable();
       document.getElementById("pdf-preview-wrapper").classList.remove("hidden");
     }
 
     function changePreviewTargetPeriod() {
       if (!pendingImportPreview) return;
-      pendingImportPreview.year = document.getElementById("preview-target-year-select").value;
-      pendingImportPreview.month = document.getElementById("preview-target-month-select").value;
+      const newYr = document.getElementById("preview-target-year-select").value;
+      const newMo = document.getElementById("preview-target-month-select").value;
+      const newKey = `${newYr}-${newMo}`;
+
+      const keys = Object.keys(pendingImportPreview.batchByMonthKey);
+      if (keys.length === 1 && keys[0] !== newKey) {
+        const oldData = pendingImportPreview.batchByMonthKey[keys[0]];
+        pendingImportPreview.batchByMonthKey = { [newKey]: oldData };
+      } else if (!pendingImportPreview.batchByMonthKey[newKey]) {
+        pendingImportPreview.batchByMonthKey[newKey] =
+          pendingImportPreview.batchByMonthKey[pendingImportPreview.activeKey] || {};
+      }
+
+      pendingImportPreview.activeKey = newKey;
+      pendingImportPreview.year = newYr;
+      pendingImportPreview.month = newMo;
       renderImportPreviewTable();
     }
 
     function renderImportPreviewTable() {
       if (!pendingImportPreview) return;
-      const { year, month, records } = pendingImportPreview;
-      const tempMonthKey = `${year}-${month}`;
-      const origMonth = ATTENDANCE_DB[tempMonthKey];
-      ATTENDANCE_DB[tempMonthKey] = records;
+      const { activeKey, batchByMonthKey } = pendingImportPreview;
+      const records = batchByMonthKey[activeKey] || {};
+      const origMonth = ATTENDANCE_DB[activeKey];
+      ATTENDANCE_DB[activeKey] = records;
 
       const tbody = document.getElementById("pdf-preview-tbody");
       tbody.innerHTML = "";
       Object.keys(records).forEach(nip => {
         const emp = EMPLOYEES.find(e => e.nip === nip);
-        const st = summarizeEmployeeMonth(nip, tempMonthKey);
+        const st = summarizeEmployeeMonth(nip, activeKey);
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td class="py-2 px-3 font-mono text-slate-700">${nip}</td>
@@ -3953,9 +4077,9 @@
       });
 
       if (origMonth) {
-        ATTENDANCE_DB[tempMonthKey] = origMonth;
+        ATTENDANCE_DB[activeKey] = origMonth;
       } else {
-        delete ATTENDANCE_DB[tempMonthKey];
+        delete ATTENDANCE_DB[activeKey];
       }
     }
 
@@ -3970,15 +4094,23 @@
         return;
       }
       if (!pendingImportPreview) return;
-      const { year, month, records } = pendingImportPreview;
-      const monthKey = `${year}-${month}`;
-      if (!ATTENDANCE_DB[monthKey]) ATTENDANCE_DB[monthKey] = {};
-      Object.assign(ATTENDANCE_DB[monthKey], records);
+      const { batchByMonthKey } = pendingImportPreview;
+      const savedKeys = Object.keys(batchByMonthKey).sort();
+
+      for (const monthKey of savedKeys) {
+        const records = batchByMonthKey[monthKey];
+        if (!records || Object.keys(records).length === 0) continue;
+        if (!ATTENDANCE_DB[monthKey]) ATTENDANCE_DB[monthKey] = {};
+        Object.assign(ATTENDANCE_DB[monthKey], records);
+        await saveMonthDataToCloud(monthKey, ATTENDANCE_DB[monthKey]);
+      }
 
       cancelPdfPreview();
       populateMonthFilterForYear(document.getElementById("filter-year").value);
-      await saveMonthDataToCloud(monthKey, ATTENDANCE_DB[monthKey]);
-      showToast(`Data presensi ${MONTH_NAMES_ID[month]} ${year} berhasil disimpan & disinkronkan realtime!`, "success");
+      updateLoginCtSummaryCard();
+      renderPresensiView();
+      renderAnnualView();
+      showToast(`Berhasil menyimpan & menyinkronkan ${savedKeys.length} periode bulan (${savedKeys.join(", ")}) secara realtime!`, "success");
     }
 
     async function clearSavedImportedMonths() {
