@@ -1210,7 +1210,7 @@
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 font-bold uppercase text-[11px] sticky top-0">
-                    <th class="py-2.5 px-3">NIP &amp; Pemilik Baris</th>
+                    <th class="py-2.5 px-3">NIP &amp; Status Kecocokan</th>
                     <th class="py-2.5 px-3">Nama Pegawai</th>
                     <th class="py-2.5 px-2 text-center">Masuk</th>
                     <th class="py-2.5 px-2 text-center">Lupa</th>
@@ -1220,6 +1220,7 @@
                     <th class="py-2.5 px-2 text-center">CS</th>
                     <th class="py-2.5 px-2 text-center">CAP</th>
                     <th class="py-2.5 px-2 text-center">CM</th>
+                    <th class="py-2.5 px-3">Contoh Tgl 1–3</th>
                   </tr>
                 </thead>
                 <tbody id="pdf-preview-tbody" class="divide-y divide-slate-100"></tbody>
@@ -1645,59 +1646,11 @@ service cloud.firestore {
     const DAY_NAMES_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
     function buildSeedAugust2026Data() {
-      const monthObj = {};
-      EMPLOYEES.forEach((emp, idx) => {
-        const days = {};
-        for (let d = 1; d <= 31; d++) {
-          const dateObj = new Date(2026, 7, d);
-          const dow = dateObj.getDay();
-          if (dow === 0 || dow === 6 || d === 17) {
-            days[d] = { inTime: "0", outTime: "0", code: "OFF" };
-          } else {
-            const minIn = 40 + ((idx + d) % 18);
-            const minOut = 30 + ((idx * 2 + d) % 25);
-            days[d] = {
-              inTime: `06:${String(minIn).padStart(2, "0")}`,
-              outTime: `15:${String(minOut).padStart(2, "0")}`,
-              code: ""
-            };
-          }
-        }
-
-        if (idx % 4 === 0) {
-          days[5] = { inTime: "06:48", outTime: "0", code: "" };
-        }
-        if (idx % 5 === 1) {
-          days[11] = { inTime: "0", outTime: "15:40", code: "" };
-        }
-        if (idx % 6 === 0) {
-          days[12] = { inTime: "0", outTime: "0", code: "DD" };
-        }
-        if (idx % 7 === 2) {
-          days[19] = { inTime: "0", outTime: "0", code: "DL" };
-        }
-        if (idx === 14 || idx === 2 || idx === 8 || idx === 20) {
-          days[24] = { inTime: "0", outTime: "0", code: "CT" };
-          days[25] = { inTime: "0", outTime: "0", code: "CT" };
-        }
-        if (idx === 5 || idx === 17) {
-          days[20] = { inTime: "0", outTime: "0", code: "CS" };
-        }
-        if (idx === 9) {
-          days[26] = { inTime: "0", outTime: "0", code: "CAP" };
-        }
-        if (idx === 25) {
-          days[27] = { inTime: "0", outTime: "0", code: "CM" };
-          days[28] = { inTime: "0", outTime: "0", code: "CM" };
-        }
-        monthObj[emp.nip] = days;
-      });
-      return monthObj;
+      // Dikembalikan kosong agar tidak ada data simulasi palsu yang mencampuri data absensi asli
+      return {};
     }
 
-    let ATTENDANCE_DB = {
-      "2026-08": buildSeedAugust2026Data()
-    };
+    let ATTENDANCE_DB = {};
 
     let LEAVE_HISTORY = [];
 
@@ -2346,6 +2299,7 @@ service cloud.firestore {
       if (code === "CS") return { category: "CS", label: "CS — Cuti Sakit", isPresent: false, isLupa: false, durationText: "-" };
       if (code === "CAP") return { category: "CAP", label: "CAP — Cuti Alasan Penting", isPresent: false, isLupa: false, durationText: "-" };
       if (code === "CM") return { category: "CM", label: "CM — Cuti Melahirkan", isPresent: false, isLupa: false, durationText: "-" };
+      if (code === "ALPHA") return { category: "ALPHA", label: "TK / Alpha — Tanpa Keterangan", isPresent: false, isLupa: false, durationText: "-" };
 
       const inM = parseTimeToMinutes(rec.inTime);
       const outM = parseTimeToMinutes(rec.outTime);
@@ -3954,43 +3908,107 @@ service cloud.firestore {
       return null;
     }
 
+    function normalizeNipDigits(rawText) {
+      const compact = String(rawText || "").replace(/(\d)\s+(?=\d)/g, "$1");
+      const m = compact.match(/\b(19\d{16}|20\d{16})\b/);
+      return m ? m[1] : null;
+    }
+
+    function normalizeStatusCode(rawToken) {
+      const u = String(rawToken || "").trim().toUpperCase().replace(/[^A-Z]/g, "");
+      if (!u) return "";
+      if (u === "DD" || u === "DINAS" || u === "PERJADIN") return "DD";
+      if (u === "DL" || u === "DINASLUAR") return "DL";
+      if (u === "CT" || u === "CUTI" || u === "CUTITAHUNAN") return "CT";
+      if (u === "CS" || u === "S" || u === "SAKIT" || u === "CUTISAKIT") return "CS";
+      if (u === "CAP" || u === "I" || u === "IZIN" || u === "IJIN") return "CAP";
+      if (u === "CM" || u === "CUTIMELAHIRKAN") return "CM";
+      if (u === "A" || u === "TK" || u === "ALPHA" || u === "ALPA" || u === "MANGKIR") return "ALPHA";
+      if (u === "L" || u === "LIBUR" || u === "OFF" || u === "H" || u === "MINGGU" || u === "SABTU") return "OFF";
+      return "";
+    }
+
+    function extractAllTimesFromCell(rawCell) {
+      const str = String(rawCell || "").trim();
+      if (!str) return [];
+      const matches = str.match(/([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?/g);
+      if (!matches) return [];
+      return matches.map(t => {
+        const parts = t.replace(".", ":").split(":");
+        return `${String(parseInt(parts[0], 10)).padStart(2, "0")}:${parts[1]}`;
+      });
+    }
+
     function parseCellTokensToDayRecord(rawCell) {
       const str = String(rawCell || "").trim();
-      if (!str || str === "-" || str === "0" || str === "0-0" || str === "0 - 0") {
+      if (!str || str === "-" || str === "0" || /^0\s*[-–]\s*0$/.test(str)) {
         return { inTime: "0", outTime: "0", code: "OFF" };
       }
-      const upper = str.toUpperCase();
-      if (["DD", "DL", "CT", "CS", "CAP", "CM"].includes(upper)) {
-        return { inTime: "0", outTime: "0", code: upper };
-      }
-      const times = str.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g);
-      if (times && times.length >= 2) {
+
+      const times = extractAllTimesFromCell(str);
+      if (times.length >= 2) {
         return {
-          inTime: times[0].replace(".", ":"),
-          outTime: times[times.length - 1].replace(".", ":"),
+          inTime: times[0],
+          outTime: times[times.length - 1],
           code: ""
         };
       }
-      if (times && times.length === 1) {
-        const single = times[0].replace(".", ":");
+      if (times.length === 1) {
+        const single = times[0];
         const hour = parseInt(single.split(":")[0], 10);
         if (hour < 12) {
           return { inTime: single, outTime: "0", code: "" };
         }
         return { inTime: "0", outTime: single, code: "" };
       }
+
+      const statusCode = normalizeStatusCode(str);
+      if (statusCode) {
+        return { inTime: "0", outTime: "0", code: statusCode };
+      }
+
+      return { inTime: "0", outTime: "0", code: "OFF" };
+    }
+
+    function combineMultiRowDayCells(cellsForDay) {
+      const nonEmpty = cellsForDay.map(c => String(c || "").trim()).filter(Boolean);
+      if (nonEmpty.length === 0) return { inTime: "0", outTime: "0", code: "OFF" };
+      if (nonEmpty.length === 1) return parseCellTokensToDayRecord(nonEmpty[0]);
+
+      const firstTimes = extractAllTimesFromCell(nonEmpty[0]);
+      if (firstTimes.length >= 2) {
+        return { inTime: firstTimes[0], outTime: firstTimes[firstTimes.length - 1], code: "" };
+      }
+
+      for (const cell of nonEmpty) {
+        const code = normalizeStatusCode(cell);
+        if (code && code !== "OFF") {
+          return { inTime: "0", outTime: "0", code };
+        }
+      }
+
+      const row1Times = extractAllTimesFromCell(nonEmpty[0]);
+      const row2Times = extractAllTimesFromCell(nonEmpty[1]);
+      const inTime = row1Times.length > 0 ? row1Times[0] : "0";
+      const outTime = row2Times.length > 0 ? row2Times[row2Times.length - 1] : "0";
+
+      if (inTime !== "0" || outTime !== "0") {
+        return { inTime, outTime, code: "" };
+      }
       return { inTime: "0", outTime: "0", code: "OFF" };
     }
 
     function findDay1ColumnIndexFromHeaders(rowsMatrix) {
-      for (let r = 0; r < Math.min(rowsMatrix.length, 10); r++) {
+      for (let r = 0; r < Math.min(rowsMatrix.length, 25); r++) {
         const row = rowsMatrix[r];
         if (!Array.isArray(row)) continue;
         for (let c = 0; c < row.length - 4; c++) {
-          const v1 = String(row[c] || "").trim();
-          const v2 = String(row[c + 1] || "").trim();
-          const v3 = String(row[c + 2] || "").trim();
-          if ((v1 === "1" || v1 === "01") && (v2 === "2" || v2 === "02") && (v3 === "3" || v3 === "03")) {
+          const cleanNum = val => {
+            const s = String(val || "").trim().replace(/^tgl\.?\s*/i, "");
+            const m = s.match(/^0?([1-9]|[12]\d|3[01])(?:\b|\s|$)/);
+            return m ? parseInt(m[1], 10) : null;
+          };
+          if (cleanNum(row[c]) === 1 && cleanNum(row[c + 1]) === 2 && cleanNum(row[c + 2]) === 3 && cleanNum(row[c + 3]) === 4) {
             return c;
           }
         }
@@ -3998,57 +4016,90 @@ service cloud.firestore {
       return -1;
     }
 
+    function extractEmployeeNameFromRow(row, nipColIdx, maxColIdx) {
+      const limit = maxColIdx > 0 ? maxColIdx : row.length;
+      for (let c = 0; c < limit; c++) {
+        if (c === nipColIdx) continue;
+        const val = String(row[c] || "").trim();
+        if (!val || /^\d+$/.test(val)) continue;
+        if (normalizeNipDigits(val)) continue;
+        if (/^(no|nip|nama|jabatan|unit|masuk|pulang|datang|jam|total|jml)$/i.test(val)) continue;
+        if (val.length >= 3 && /[A-Za-z]{2,}/.test(val)) {
+          return val.replace(/\s+/g, " ").trim();
+        }
+      }
+      return "";
+    }
+
     function parseMatrixRowsIntoMonthData(rowsMatrix) {
       const parsedMap = {};
+      const discoveredNames = {};
       const headerDay1Col = findDay1ColumnIndexFromHeaders(rowsMatrix);
 
+      const empBlockStarts = [];
       rowsMatrix.forEach((row, rIdx) => {
         if (!Array.isArray(row)) return;
         const rowStr = row.map(c => String(c || "").trim()).join(" ");
-        const nipMatch = rowStr.match(/\b(19\d{16}|20\d{16})\b/);
-        if (!nipMatch) return;
-        const nip = nipMatch[1];
+        const nip = normalizeNipDigits(rowStr);
+        if (nip) {
+          let nipColIdx = -1;
+          row.forEach((cell, cIdx) => {
+            if (nipColIdx < 0 && normalizeNipDigits(cell) === nip) nipColIdx = cIdx;
+          });
+          empBlockStarts.push({ rIdx, nip, nipColIdx });
+        }
+      });
 
+      empBlockStarts.forEach((block, bIdx) => {
+        const { rIdx, nip, nipColIdx } = block;
+        const nextBlockRow =
+          bIdx + 1 < empBlockStarts.length
+            ? empBlockStarts[bIdx + 1].rIdx
+            : Math.min(rowsMatrix.length, rIdx + 4);
+        const blockEndRow = Math.min(nextBlockRow, rIdx + 3);
+
+        const row = rowsMatrix[rIdx];
         let firstDayColIdx = headerDay1Col;
         if (firstDayColIdx < 0) {
-          for (let i = 0; i < row.length; i++) {
+          const startScanCol = Math.max(2, nipColIdx + 1);
+          for (let i = startScanCol; i < row.length; i++) {
             const cell = String(row[i] || "").trim();
-            if (/^([01]?\d|2[0-3])[:.][0-5]\d/.test(cell) || /^(DD|DL|CT|CS|CAP|CM|0\s*-\s*0)$/i.test(cell)) {
+            if (
+              extractAllTimesFromCell(cell).length > 0 ||
+              normalizeStatusCode(cell) !== "" ||
+              /^0\s*[-–]\s*0$/.test(cell)
+            ) {
               firstDayColIdx = i;
               break;
             }
           }
         }
 
-        if (firstDayColIdx >= 0) {
-          const nextRow = Array.isArray(rowsMatrix[rIdx + 1]) ? rowsMatrix[rIdx + 1] : null;
-          const nextRowHasNip = nextRow
-            ? /\b(19\d{16}|20\d{16})\b/.test(nextRow.map(c => String(c || "").trim()).join(" "))
-            : false;
+        const extractedName = extractEmployeeNameFromRow(row, nipColIdx, firstDayColIdx);
+        if (extractedName) {
+          discoveredNames[nip] = extractedName;
+        }
 
+        if (firstDayColIdx >= 0) {
           const days = {};
           for (let d = 1; d <= 31; d++) {
             const cIdx = firstDayColIdx + d - 1;
-            const cellVal = String(row[cIdx] || "").trim();
-            const nextCellVal = nextRow && !nextRowHasNip ? String(nextRow[cIdx] || "").trim() : "";
-
-            if (
-              nextCellVal &&
-              /^([01]?\d|2[0-3])[:.][0-5]\d$/.test(cellVal) &&
-              /^([01]?\d|2[0-3])[:.][0-5]\d$/.test(nextCellVal)
-            ) {
-              days[d] = {
-                inTime: cellVal.replace(".", ":"),
-                outTime: nextCellVal.replace(".", ":"),
-                code: ""
-              };
-            } else {
-              days[d] = parseCellTokensToDayRecord(cellVal);
+            const dayCells = [];
+            for (let r = rIdx; r < blockEndRow; r++) {
+              const rArr = rowsMatrix[r];
+              if (Array.isArray(rArr)) {
+                const cellVal = String(rArr[cIdx] || "").trim();
+                if (/^(total|jumlah|rekap|mengetahui|kepala)/i.test(String(rArr[0] || "").trim())) break;
+                dayCells.push(cellVal);
+              }
             }
+            days[d] = combineMultiRowDayCells(dayCells);
           }
           parsedMap[nip] = days;
         }
       });
+
+      parsedMap.__discoveredNames = discoveredNames;
       return parsedMap;
     }
 
@@ -4069,6 +4120,7 @@ service cloud.firestore {
       statusBox.classList.remove("hidden");
 
       const batchByMonthKey = {};
+      const discoveredNamesAll = {};
       let primaryYear = defaultYear;
       let primaryMonth = defaultMonth;
 
@@ -4084,13 +4136,17 @@ service cloud.firestore {
         const lowerName = file.name.toLowerCase();
         if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls")) {
           const buf = await file.arrayBuffer();
-          const wb = XLSX.read(buf, { type: "array" });
+          const wb = XLSX.read(buf, { type: "array", cellDates: false });
           wb.SheetNames.forEach(sheetName => {
             const sheetPeriod = detectPeriodFromFilename(sheetName);
             const targetKey = sheetPeriod ? `${sheetPeriod.year}-${sheetPeriod.month}` : mKey;
             if (!batchByMonthKey[targetKey]) batchByMonthKey[targetKey] = {};
-            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" });
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: false, defval: "" });
             const parsed = parseMatrixRowsIntoMonthData(rows);
+            if (parsed.__discoveredNames) {
+              Object.assign(discoveredNamesAll, parsed.__discoveredNames);
+              delete parsed.__discoveredNames;
+            }
             Object.assign(batchByMonthKey[targetKey], parsed);
           });
         } else if (lowerName.endsWith(".pdf") && window.pdfjsLib) {
@@ -4108,9 +4164,8 @@ service cloud.firestore {
           Object.assign(batchByMonthKey[mKey], parsedFromText);
         } else if (file.type.startsWith("image/")) {
           const fallbackNip = document.getElementById("import-photo-employee-fallback").value;
-          if (fallbackNip) {
-            batchByMonthKey[mKey][fallbackNip] =
-              ATTENDANCE_DB[mKey]?.[fallbackNip] || buildSeedAugust2026Data()[fallbackNip];
+          if (fallbackNip && ATTENDANCE_DB[mKey]?.[fallbackNip]) {
+            batchByMonthKey[mKey][fallbackNip] = ATTENDANCE_DB[mKey][fallbackNip];
           }
         }
       }
@@ -4133,10 +4188,10 @@ service cloud.firestore {
       statusBox.className = "rounded-xl p-3.5 text-xs font-medium bg-emerald-50 border border-emerald-200 text-emerald-800";
       statusBox.textContent =
         validMonthKeys.length > 1
-          ? `Berhasil membaca ${validMonthKeys.length} periode bulan (${validMonthKeys.sort().join(", ")}) dengan total ${totalEmpRows} baris data pegawai. Klik "Simpan Semua ke Sistem" untuk menyimpan seluruh bulan sekaligus.`
+          ? `Berhasil membaca ${validMonthKeys.length} periode bulan (${validMonthKeys.sort().join(", ")}) dengan total ${totalEmpRows} baris data pegawai. Periksa pratinjau lalu klik "Simpan Semua ke Sistem".`
           : `Berhasil membaca ${totalEmpRows} data pegawai untuk periode ${MONTH_NAMES_ID[primaryMonth]} ${primaryYear}. Periksa pratinjau lalu klik "Simpan Semua ke Sistem".`;
 
-      showImportPreviewBatch(batchByMonthKey, validMonthKeys.sort()[0]);
+      showImportPreviewBatch(batchByMonthKey, validMonthKeys.sort()[0], discoveredNamesAll);
       event.target.value = "";
     }
 
@@ -4144,11 +4199,11 @@ service cloud.firestore {
       const result = {};
       const lines = String(rawText || "").split(/\r?\n/);
       lines.forEach(line => {
-        const nipMatch = line.match(/\b(19\d{16}|20\d{16})\b/);
-        if (!nipMatch) return;
-        const nip = nipMatch[1];
-        const afterNip = line.slice(line.indexOf(nip) + nip.length);
-        const tokens = afterNip.match(/(\b[01]?\d[:.][0-5]\d\s*-\s*[01]?\d[:.][0-5]\d\b|\b[01]?\d[:.][0-5]\d\b|\b(?:DD|DL|CT|CS|CAP|CM)\b|0\s*-\s*0)/gi);
+        const nip = normalizeNipDigits(line);
+        if (!nip) return;
+        const compactLine = line.replace(/(\d)\s+(?=\d)/g, "$1");
+        const afterNip = compactLine.slice(compactLine.indexOf(nip) + nip.length);
+        const tokens = afterNip.match(/(\b[01]?\d[:.][0-5]\d\s*[-–]\s*[01]?\d[:.][0-5]\d\b|\b[01]?\d[:.][0-5]\d\b|\b(?:DD|DL|CT|CS|CAP|CM|ALPHA|TK)\b|0\s*[-–]\s*0)/gi);
         if (tokens && tokens.length > 0) {
           const days = {};
           for (let d = 1; d <= 31; d++) {
@@ -4175,16 +4230,17 @@ service cloud.firestore {
         return;
       }
       const mKey = `${defaultYear}-${defaultMonth}`;
-      showImportPreviewBatch({ [mKey]: parsed }, mKey);
+      showImportPreviewBatch({ [mKey]: parsed }, mKey, {});
     }
 
-    function showImportPreviewBatch(batchByMonthKey, activeMonthKey) {
+    function showImportPreviewBatch(batchByMonthKey, activeMonthKey, discoveredNames = {}) {
       const [yr, mo] = activeMonthKey.split("-");
       pendingImportPreview = {
         activeKey: activeMonthKey,
         year: yr,
         month: mo,
-        batchByMonthKey
+        batchByMonthKey,
+        discoveredNames
       };
       document.getElementById("preview-target-year-select").value = yr;
       document.getElementById("preview-target-month-select").value = mo;
@@ -4227,7 +4283,7 @@ service cloud.firestore {
 
     function renderImportPreviewTable() {
       if (!pendingImportPreview) return;
-      const { activeKey, batchByMonthKey } = pendingImportPreview;
+      const { activeKey, batchByMonthKey, discoveredNames = {} } = pendingImportPreview;
       const records = batchByMonthKey[activeKey] || {};
       const origMonth = ATTENDANCE_DB[activeKey];
       ATTENDANCE_DB[activeKey] = records;
@@ -4236,11 +4292,29 @@ service cloud.firestore {
       tbody.innerHTML = "";
       Object.keys(records).forEach(nip => {
         const emp = EMPLOYEES.find(e => e.nip === nip);
+        const displayName = emp ? emp.name : discoveredNames[nip] || "Pegawai Baru (Otomatis Ditambahkan)";
         const st = summarizeEmployeeMonth(nip, activeKey);
+        const daySample = [1, 2, 3]
+          .map(d => {
+            const r = records[nip]?.[d];
+            if (!r) return `${d}:-`;
+            if (r.code && r.code !== "OFF") return `${d}:${r.code}`;
+            if (r.inTime !== "0" || r.outTime !== "0") return `${d}:${r.inTime}-${r.outTime}`;
+            return `${d}:Libur`;
+          })
+          .join(" | ");
+
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td class="py-2 px-3 font-mono text-slate-700">${nip}</td>
-          <td class="py-2 px-3 font-bold text-slate-900">${emp ? emp.name : "Pegawai Baru"}</td>
+          <td class="py-2 px-3 font-mono text-slate-700">
+            <div>${nip}</div>
+            ${
+              emp
+                ? `<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-sans text-[10px] font-semibold">Cocok Data Pokok</span>`
+                : `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-sans text-[10px] font-semibold">+ Tambah ke Data Pokok</span>`
+            }
+          </td>
+          <td class="py-2 px-3 font-bold text-slate-900">${displayName}</td>
           <td class="py-2 px-2 text-center font-bold text-emerald-700">${st.masuk}</td>
           <td class="py-2 px-2 text-center font-semibold text-amber-600">${st.lupa}</td>
           <td class="py-2 px-2 text-center text-blue-700">${st.dd}</td>
@@ -4249,6 +4323,7 @@ service cloud.firestore {
           <td class="py-2 px-2 text-center text-rose-700">${st.cs}</td>
           <td class="py-2 px-2 text-center text-orange-700">${st.cap}</td>
           <td class="py-2 px-2 text-center text-pink-700">${st.cm}</td>
+          <td class="py-2 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">${daySample}</td>
         `;
         tbody.appendChild(tr);
       });
@@ -4267,15 +4342,38 @@ service cloud.firestore {
 
     async function commitParsedPdfImport() {
       if (!currentUser || currentUser.role !== "admin" || !pendingImportPreview) return;
-      const { batchByMonthKey } = pendingImportPreview;
+      const { batchByMonthKey, discoveredNames = {} } = pendingImportPreview;
       const savedKeys = Object.keys(batchByMonthKey).sort();
       let syncedCount = 0;
+      let addedNewEmployees = 0;
+
+      savedKeys.forEach(monthKey => {
+        const records = batchByMonthKey[monthKey] || {};
+        Object.keys(records).forEach(nip => {
+          if (!EMPLOYEES.some(e => e.nip === nip)) {
+            EMPLOYEES.push({
+              nip,
+              name: discoveredNames[nip] || `PEGAWAI (${nip})`,
+              jabatan: "Guru / Tenaga Kependidikan",
+              unit: "SMP Negeri 1 Tempuran",
+              masaKerja: "10 Tahun 00 Bulan",
+              initialCarryOver: 0
+            });
+            addedNewEmployees++;
+          }
+        });
+      });
+
+      if (addedNewEmployees > 0) {
+        populateEmployeeDropdowns();
+        renderMasterEmployeesTable();
+        await saveMasterEmployeesToCloud();
+      }
 
       for (const monthKey of savedKeys) {
         const records = batchByMonthKey[monthKey];
         if (!records || Object.keys(records).length === 0) continue;
-        if (!ATTENDANCE_DB[monthKey]) ATTENDANCE_DB[monthKey] = {};
-        Object.assign(ATTENDANCE_DB[monthKey], records);
+        ATTENDANCE_DB[monthKey] = { ...records };
         const ok = await saveMonthDataToCloud(monthKey, ATTENDANCE_DB[monthKey]);
         if (ok) syncedCount++;
       }
@@ -4287,7 +4385,8 @@ service cloud.firestore {
       renderAnnualView();
 
       if (syncedCount === savedKeys.length && savedKeys.length > 0) {
-        showToast(`Berhasil menyimpan & menyinkronkan ${savedKeys.length} periode bulan (${savedKeys.join(", ")}) secara realtime ke Cloud!`, "success");
+        const extraNote = addedNewEmployees > 0 ? ` (${addedNewEmployees} pegawai baru otomatis ditambahkan ke Data Pokok)` : "";
+        showToast(`Berhasil menyimpan ${savedKeys.length} periode bulan (${savedKeys.join(", ")}) secara akurat & realtime ke Cloud!${extraNote}`, "success");
       } else {
         showToast(`Data terbaca di layar, namun GAGAL tersimpan permanen ke Cloud (${cloudDiagnostics.errorCode}). Klik "Perbaiki Koneksi Cloud"!`, "error");
       }
@@ -4300,12 +4399,10 @@ service cloud.firestore {
       for (const k of keys) {
         await deleteMonthDataFromCloud(k);
       }
-      if (yr === "2026") {
-        ATTENDANCE_DB["2026-08"] = buildSeedAugust2026Data();
-      }
       populateMonthFilterForYear(document.getElementById("filter-year").value);
       renderPresensiView();
-      showToast(`Data impor tahun ${yr} berhasil direset.`, "success");
+      renderAnnualView();
+      showToast(`Seluruh data presensi tahun ${yr} berhasil dibersihkan.`, "success");
     }
 
     // =======================================================================
