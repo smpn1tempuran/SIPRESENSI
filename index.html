@@ -1311,7 +1311,7 @@
         </div>
 
         <!-- Step-by-Step Guide -->
-        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1.5 text-[11px] text-slate-700">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2 text-[11px] text-slate-700">
           <p class="font-bold text-slate-900">Cara Menghubungkan Firebase Aplikasi Sebelumnya:</p>
           <ol class="list-decimal list-inside space-y-1">
             <li>Buka <strong>Firebase Console</strong> &rarr; pilih project lama Anda &rarr; klik ikon <strong>Roda Gigi (Project Settings)</strong>.</li>
@@ -1319,6 +1319,14 @@
             <li>Pastikan di menu <strong>Authentication &rarr; Sign-in method</strong> penyedia <strong>Anonymous</strong> sudah diaktifkan (<em>Enabled</em>).</li>
             <li>Pastikan di <strong>Firestore Database &rarr; Rules</strong> jalur <code>/artifacts/{appId}/public/data/{document=**}</code> diizinkan <code>allow read, write: if request.auth != null;</code>.</li>
           </ol>
+          <div id="fb-console-shortcuts" class="pt-1.5 flex flex-wrap gap-2">
+            <a id="fb-link-auth" href="https://console.firebase.google.com/project/absensi-smpn1-tempuran/authentication/providers" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold border border-amber-300 transition-colors">
+              1. Buka Pengaturan Anonymous Auth &nearr;
+            </a>
+            <a id="fb-link-firestore" href="https://console.firebase.google.com/project/absensi-smpn1-tempuran/firestore/rules" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-200 text-navy-900 font-bold border border-blue-300 transition-colors">
+              2. Buka Firestore Database Rules &nearr;
+            </a>
+          </div>
         </div>
 
         <!-- Smart Paste Box for firebaseConfig -->
@@ -1389,15 +1397,17 @@ const firebaseConfig = {
     }
 
     // =======================================================================
-    // KONFIGURASI FIREBASE PROJECT LAMA ANDA (OPSIONAL JIKA DI LUAR CANVAS)
+    // KONFIGURASI FIREBASE PROJECT LAMA ANDA (absensi-smpn1-tempuran)
     // =======================================================================
     const USER_CUSTOM_FIREBASE_CONFIG = {
-      apiKey: "",
-      authDomain: "",
-      projectId: "",
-      storageBucket: "",
-      messagingSenderId: "",
-      appId: ""
+      apiKey: "AIzaSyCe2qMfYVUNt004KaUmxfe3itsKIHspNAA",
+      authDomain: "absensi-smpn1-tempuran.firebaseapp.com",
+      databaseURL: "https://absensi-smpn1-tempuran-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "absensi-smpn1-tempuran",
+      storageBucket: "absensi-smpn1-tempuran.firebasestorage.app",
+      messagingSenderId: "675596093288",
+      appId: "1:675596093288:web:337589757cd459620db8dd",
+      measurementId: "G-Z7XBB69ZJ1"
     };
 
     const LS_CUSTOM_FB_KEY = "sipresensi_custom_firebase_cfg_v1";
@@ -1469,6 +1479,192 @@ const firebaseConfig = {
         }
       });
       activeUnsubscribers = [];
+    }
+
+    // -----------------------------------------------------------------------
+    // REALTIME CLOUD FIRESTORE LISTENERS & CRUD SYNC HELPERS
+    // -----------------------------------------------------------------------
+    function subscribeToRealtimeCollections(authWarning = null) {
+      if (!isCloudReady || !db) return;
+      teardownActiveListeners();
+
+      // 1. Realtime Listener untuk Data Pokok Pegawai
+      const masterDocRef = doc(db, "artifacts", activeAppId, "public", "data", "config", "master_employees");
+      const unsubMaster = onSnapshot(
+        masterDocRef,
+        snap => {
+          updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+          if (snap.exists()) {
+            const payload = snap.data();
+            if (Array.isArray(payload?.employees) && payload.employees.length > 0) {
+              EMPLOYEES = payload.employees;
+              populateEmployeeDropdowns();
+              renderMasterEmployeesTable();
+              updateLoginCtSummaryCard();
+              if (currentUser) {
+                renderPresensiView();
+                renderAnnualView();
+                syncLeavePreview();
+              }
+            }
+          }
+        },
+        err => {
+          console.warn("Firestore master_employees listener warning:", err?.code || err);
+        }
+      );
+      activeUnsubscribers.push(unsubMaster);
+
+      // 2. Realtime Listener untuk Data Presensi Bulanan (Lintas Tahun)
+      const monthsColRef = collection(db, "artifacts", activeAppId, "public", "data", "attendance_months");
+      const unsubMonths = onSnapshot(
+        monthsColRef,
+        snapshot => {
+          updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+          snapshot.docChanges().forEach(change => {
+            const mKey = change.doc.id;
+            if (change.type === "added" || change.type === "modified") {
+              const payload = change.doc.data();
+              ATTENDANCE_DB[mKey] = payload?.data || {};
+              customUploadedMonthsSet.add(mKey);
+            } else if (change.type === "removed") {
+              delete ATTENDANCE_DB[mKey];
+              customUploadedMonthsSet.delete(mKey);
+            }
+          });
+
+          const filterYearEl = document.getElementById("filter-year");
+          const filterMonthEl = document.getElementById("filter-month");
+          if (filterYearEl && filterMonthEl) {
+            const prevMonthVal = filterMonthEl.value;
+            populateMonthFilterForYear(filterYearEl.value);
+            if (prevMonthVal && prevMonthVal.startsWith(`${filterYearEl.value}-`)) {
+              filterMonthEl.value = prevMonthVal;
+            }
+          }
+
+          updateLoginCtSummaryCard();
+          if (currentUser) {
+            renderPresensiView();
+            renderAnnualView();
+            syncLeavePreview();
+          }
+        },
+        err => {
+          console.warn("Firestore attendance_months listener warning:", err?.code || err);
+          if (err && err.code === "permission-denied") {
+            isCloudReady = false;
+            if (authWarning === "auth/admin-restricted-operation") {
+              updateCloudSyncBadge("offline", "Aktifkan Anonymous Auth (Klik)");
+            } else {
+              updateCloudSyncBadge("offline", "Atur Firestore Rules (Klik)");
+            }
+          }
+        }
+      );
+      activeUnsubscribers.push(unsubMonths);
+
+      // 3. Realtime Listener untuk Riwayat Pengajuan Cuti
+      const leaveColRef = collection(db, "artifacts", activeAppId, "public", "data", "leave_requests");
+      const unsubLeaves = onSnapshot(
+        leaveColRef,
+        snapshot => {
+          const items = [];
+          snapshot.forEach(d => {
+            items.push({ id: d.id, ...d.data() });
+          });
+          items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+          LEAVE_HISTORY = items;
+          renderLeaveHistory();
+        },
+        err => {
+          console.warn("Firestore leave_requests listener warning:", err?.code || err);
+        }
+      );
+      activeUnsubscribers.push(unsubLeaves);
+    }
+
+    async function saveMonthDataToCloud(monthKey, monthDataObj) {
+      customUploadedMonthsSet.add(monthKey);
+      if (!isCloudReady || !db) return;
+      try {
+        const ref = doc(db, "artifacts", activeAppId, "public", "data", "attendance_months", monthKey);
+        await setDoc(ref, {
+          monthKey,
+          data: monthDataObj || {},
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error("Gagal menyimpan presensi bulan ke Firestore:", err);
+        showToast("Tersimpan lokal, namun gagal sinkron ke Cloud (periksa Firestore Rules).", "error");
+      }
+    }
+
+    async function deleteMonthDataFromCloud(monthKey) {
+      delete ATTENDANCE_DB[monthKey];
+      customUploadedMonthsSet.delete(monthKey);
+      if (!isCloudReady || !db) return;
+      try {
+        const ref = doc(db, "artifacts", activeAppId, "public", "data", "attendance_months", monthKey);
+        await deleteDoc(ref);
+      } catch (err) {
+        console.error("Gagal menghapus presensi bulan di Firestore:", err);
+      }
+    }
+
+    async function saveMasterEmployeesToCloud() {
+      if (!isCloudReady || !db) return;
+      try {
+        const ref = doc(db, "artifacts", activeAppId, "public", "data", "config", "master_employees");
+        await setDoc(ref, {
+          employees: EMPLOYEES,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error("Gagal menyimpan data pokok pegawai ke Firestore:", err);
+        showToast("Gagal sinkron Data Pokok ke Cloud (periksa Firestore Rules).", "error");
+      }
+    }
+
+    async function saveLeaveRequestToCloud(entry) {
+      if (!isCloudReady || !db) return;
+      try {
+        const colRef = collection(db, "artifacts", activeAppId, "public", "data", "leave_requests");
+        await addDoc(colRef, entry);
+      } catch (err) {
+        console.error("Gagal menyimpan pengajuan cuti ke Firestore:", err);
+        showToast("Pengajuan tersimpan lokal, gagal kirim ke Cloud.", "error");
+      }
+    }
+
+    async function syncInitialDataToFirebase() {
+      if (!isCloudReady || !db) {
+        showToast("Belum terhubung ke Firebase. Pastikan Anonymous Auth aktif di Firebase Console.", "error");
+        return;
+      }
+
+      try {
+        updateCloudSyncBadge("syncing", "Menyinkronkan data awal...");
+        await saveMasterEmployeesToCloud();
+
+        const monthKeys = Object.keys(ATTENDANCE_DB);
+        for (const mKey of monthKeys) {
+          await saveMonthDataToCloud(mKey, ATTENDANCE_DB[mKey]);
+        }
+
+        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+        const feedback = document.getElementById("fb-modal-feedback");
+        if (feedback && !document.getElementById("firebase-config-modal").classList.contains("hidden")) {
+          feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-emerald-50 border border-emerald-200 text-emerald-800";
+          feedback.textContent = `Sinkronisasi selesai! ${EMPLOYEES.length} data pegawai & ${monthKeys.length} periode presensi telah disimpan ke Cloud Firestore.`;
+          feedback.classList.remove("hidden");
+        }
+        showToast("Seluruh data awal berhasil disinkronkan ke Firebase Cloud!", "success");
+      } catch (err) {
+        console.error("Sync initial data failed:", err);
+        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+        showToast(`Gagal sinkronisasi awal: ${err.message}`, "error");
+      }
     }
 
     // -----------------------------------------------------------------------
@@ -1599,187 +1795,40 @@ const firebaseConfig = {
         auth = getAuth(firebaseApp);
         db = getFirestore(firebaseApp);
 
-        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token && !loadStoredFirebaseOverride()) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
+        const isUsingUserCustomProject = Boolean(
+          (USER_CUSTOM_FIREBASE_CONFIG && USER_CUSTOM_FIREBASE_CONFIG.projectId) ||
+          loadStoredFirebaseOverride()
+        );
+
+        let authWarning = null;
+        try {
+          if (!isUsingUserCustomProject && typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+            try {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } catch (_) {
+              await signInAnonymously(auth);
+            }
+          } else {
+            await signInAnonymously(auth);
+          }
+          firebaseUser = auth.currentUser;
+        } catch (authErr) {
+          authWarning = authErr?.code || "auth-disabled";
+          firebaseUser = null;
+          console.warn("Info Firebase Auth: Anonymous sign-in belum aktif di Console (" + authWarning + "). Mencoba koneksi langsung ke Firestore...");
         }
 
-        firebaseUser = auth.currentUser;
         isCloudReady = true;
-        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
-        subscribeToRealtimeCollections();
+        if (authWarning === "auth/admin-restricted-operation") {
+          updateCloudSyncBadge("syncing", `Memeriksa Akses (${activeFirebaseConfig.projectId})...`);
+        } else {
+          updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
+        }
+        subscribeToRealtimeCollections(authWarning);
       } catch (err) {
-        console.error("Firebase init error:", err);
+        console.warn("Firebase init warning:", err?.code || err);
         isCloudReady = false;
         updateCloudSyncBadge("offline", "Gagal Konek Firebase");
-      }
-    }
-
-    function subscribeToRealtimeCollections() {
-      if (!db || !isCloudReady) return;
-      teardownActiveListeners();
-
-      // 1. Realtime Master Employees Listener
-      const masterDocRef = doc(db, "artifacts", activeAppId, "public", "data", "master_employees", "directory");
-      const unsubMaster = onSnapshot(
-        masterDocRef,
-        snapshot => {
-          if (snapshot.exists()) {
-            const data = snapshot.data();
-            if (Array.isArray(data.employees) && data.employees.length > 0) {
-              EMPLOYEES = data.employees;
-              populateEmployeeDropdowns();
-              refreshActiveViewsAfterRealtimeUpdate();
-            }
-          }
-        },
-        err => {
-          console.warn("Master employees snapshot warning:", err);
-        }
-      );
-      activeUnsubscribers.push(unsubMaster);
-
-      // 2. Realtime Monthly Attendance Listener
-      const attendanceColRef = collection(db, "artifacts", activeAppId, "public", "data", "monthly_attendance");
-      const unsubAttendance = onSnapshot(
-        attendanceColRef,
-        snapshot => {
-          snapshot.docChanges().forEach(change => {
-            const mKey = change.doc.id;
-            if (change.type === "removed") {
-              delete ATTENDANCE_DB[mKey];
-              customUploadedMonthsSet.delete(mKey);
-            } else {
-              const docData = change.doc.data();
-              if (docData && docData.records) {
-                ATTENDANCE_DB[mKey] = docData.records;
-                customUploadedMonthsSet.add(mKey);
-              }
-            }
-          });
-          refreshActiveViewsAfterRealtimeUpdate();
-        },
-        err => {
-          console.warn("Attendance snapshot warning:", err);
-        }
-      );
-      activeUnsubscribers.push(unsubAttendance);
-
-      // 3. Realtime Leave Requests Listener
-      const leavesColRef = collection(db, "artifacts", activeAppId, "public", "data", "leave_requests");
-      const unsubLeaves = onSnapshot(
-        leavesColRef,
-        snapshot => {
-          const items = [];
-          snapshot.forEach(d => items.push({ id: d.id, ...d.data() }));
-          items.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-          LEAVE_HISTORY = items;
-          renderLeaveHistory();
-        },
-        err => {
-          console.warn("Leave requests snapshot warning:", err);
-        }
-      );
-      activeUnsubscribers.push(unsubLeaves);
-    }
-
-    function refreshActiveViewsAfterRealtimeUpdate() {
-      updateLoginCtSummaryCard();
-      if (!currentUser) return;
-      renderPresensiView();
-      renderAnnualView();
-      renderMasterEmployeesTable();
-      syncLeavePreview();
-    }
-
-    async function saveMonthDataToCloud(mKey, monthRecords) {
-      ATTENDANCE_DB[mKey] = monthRecords;
-      customUploadedMonthsSet.add(mKey);
-      if (!db || !isCloudReady) return;
-      try {
-        updateCloudSyncBadge("syncing", "Menyimpan ke Cloud...");
-        const docRef = doc(db, "artifacts", activeAppId, "public", "data", "monthly_attendance", mKey);
-        await setDoc(docRef, {
-          monthKey: mKey,
-          records: monthRecords,
-          updatedAt: new Date().toISOString()
-        });
-        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
-      } catch (err) {
-        console.error("Failed to sync month data to Firestore:", err);
-        showToast("Tersimpan lokal, namun gagal sinkron ke Firestore: " + err.message, "error");
-      }
-    }
-
-    async function deleteMonthDataFromCloud(mKey) {
-      delete ATTENDANCE_DB[mKey];
-      customUploadedMonthsSet.delete(mKey);
-      if (!db || !isCloudReady) return;
-      try {
-        const docRef = doc(db, "artifacts", activeAppId, "public", "data", "monthly_attendance", mKey);
-        await deleteDoc(docRef);
-      } catch (err) {
-        console.error("Failed to delete month doc:", err);
-      }
-    }
-
-    async function saveMasterEmployeesToCloud() {
-      if (!db || !isCloudReady) return;
-      try {
-        updateCloudSyncBadge("syncing", "Menyimpan Data Pokok...");
-        const masterDocRef = doc(db, "artifacts", activeAppId, "public", "data", "master_employees", "directory");
-        await setDoc(masterDocRef, {
-          employees: EMPLOYEES,
-          updatedAt: new Date().toISOString()
-        });
-        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
-      } catch (err) {
-        console.error("Failed to save master employees:", err);
-        showToast("Gagal sinkron Data Pokok ke Firestore: " + err.message, "error");
-      }
-    }
-
-    async function saveLeaveRequestToCloud(leaveEntry) {
-      if (!db || !isCloudReady) return;
-      try {
-        const leavesColRef = collection(db, "artifacts", activeAppId, "public", "data", "leave_requests");
-        await addDoc(leavesColRef, leaveEntry);
-      } catch (err) {
-        console.error("Failed to save leave request:", err);
-      }
-    }
-
-    async function syncInitialDataToFirebase() {
-      const feedback = document.getElementById("fb-modal-feedback");
-      if (!db || !isCloudReady) {
-        if (feedback) {
-          feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-rose-50 border border-rose-200 text-rose-800";
-          feedback.textContent = "Harap hubungkan konfigurasi Firebase terlebih dahulu sebelum melakukan sinkronisasi.";
-          feedback.classList.remove("hidden");
-        }
-        return;
-      }
-
-      try {
-        updateCloudSyncBadge("syncing", "Mengunggah Data Awal...");
-        await saveMasterEmployeesToCloud();
-        for (const [mKey, records] of Object.entries(ATTENDANCE_DB)) {
-          await saveMonthDataToCloud(mKey, records);
-        }
-        updateCloudSyncBadge("online", `Realtime Online (${activeFirebaseConfig.projectId})`);
-        if (feedback) {
-          feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-emerald-50 border border-emerald-200 text-emerald-800";
-          feedback.textContent = `Berhasil menyinkronkan ${EMPLOYEES.length} data pegawai & ${Object.keys(ATTENDANCE_DB).length} periode presensi ke Firestore!`;
-          feedback.classList.remove("hidden");
-        }
-        showToast("Seluruh data berhasil disinkronkan ke Firebase Cloud!", "success");
-      } catch (err) {
-        if (feedback) {
-          feedback.className = "rounded-xl p-3 text-[11px] font-medium bg-rose-50 border border-rose-200 text-rose-800";
-          feedback.textContent = "Gagal menyinkronkan data: " + err.message;
-          feedback.classList.remove("hidden");
-        }
       }
     }
 
@@ -1813,7 +1862,11 @@ const firebaseConfig = {
       if (nsInput) nsInput.value = activeAppId;
 
       if (activeFirebaseConfig && activeFirebaseConfig.projectId) {
-        statusText.innerHTML = `<span class="text-emerald-700 font-bold">Terhubung ke Project: ${activeFirebaseConfig.projectId}</span> (Folder: <code>${activeAppId}</code>)`;
+        const authLink = document.getElementById("fb-link-auth");
+        const fsLink = document.getElementById("fb-link-firestore");
+        if (authLink) authLink.href = `https://console.firebase.google.com/project/${activeFirebaseConfig.projectId}/authentication/providers`;
+        if (fsLink) fsLink.href = `https://console.firebase.google.com/project/${activeFirebaseConfig.projectId}/firestore/rules`;
+        statusText.innerHTML = `<span class="text-emerald-700 font-bold">Project Terkonfigurasi: ${activeFirebaseConfig.projectId}</span> (Folder: <code>${activeAppId}</code>)`;
         if (rawInput && !rawInput.value.trim()) {
           rawInput.value = `const firebaseConfig = ${JSON.stringify(activeFirebaseConfig, null, 2)};`;
         }
