@@ -1220,7 +1220,7 @@
                     <th class="py-2.5 px-2 text-center">CS</th>
                     <th class="py-2.5 px-2 text-center">CAP</th>
                     <th class="py-2.5 px-2 text-center">CM</th>
-                    <th class="py-2.5 px-3">Contoh Tgl 1–3</th>
+                    <th class="py-2.5 px-3">Rincian Tanggal Cuti / Dinas Terdeteksi</th>
                   </tr>
                 </thead>
                 <tbody id="pdf-preview-tbody" class="divide-y divide-slate-100"></tbody>
@@ -2273,11 +2273,14 @@ service cloud.firestore {
     // =======================================================================
     function parseTimeToMinutes(tStr) {
       if (!tStr || tStr === "0" || tStr === "-" || tStr === "OFF") return null;
-      const parts = String(tStr).trim().split(":");
+      const clean = String(tStr).trim();
+      if (/^0{1,2}[:.]0{2}(?:[:.]0{2})?$/.test(clean)) return null;
+      const parts = clean.split(":");
       if (parts.length < 2) return null;
       const h = parseInt(parts[0], 10);
       const m = parseInt(parts[1], 10);
       if (isNaN(h) || isNaN(m)) return null;
+      if (h === 0 && m === 0) return null;
       return h * 60 + m;
     }
 
@@ -3900,31 +3903,98 @@ service cloud.firestore {
     // =======================================================================
     // 13. VIEW E: IMPOR EXCEL / PDF / TEKS / SCREENSHOT (ADMIN ONLY)
     // =======================================================================
+    const MONTH_NAME_TO_CODE = {
+      JANUARI: "01",
+      JANUARY: "01",
+      FEBRUARI: "02",
+      FEBRUARY: "02",
+      MARET: "03",
+      MARCH: "03",
+      APRIL: "04",
+      MEI: "05",
+      MAY: "05",
+      JUNI: "06",
+      JUNE: "06",
+      JULI: "07",
+      JULY: "07",
+      AGUSTUS: "08",
+      AUGUST: "08",
+      SEPTEMBER: "09",
+      OKTOBER: "10",
+      OCTOBER: "10",
+      NOVEMBER: "11",
+      DESEMBER: "12",
+      DECEMBER: "12"
+    };
+
     function detectPeriodFromFilename(filename) {
-      const m = String(filename || "").match(/(?:^|[^0-9])(0[1-9]|1[0-2])[_\-\s](20[2-3][0-9])(?:[^0-9]|$)/);
+      const str = String(filename || "");
+      const m = str.match(/(?:^|[^0-9])(0[1-9]|1[0-2])[_\-\s](20[2-3][0-9])(?:[^0-9]|$)/);
       if (m) return { month: m[1], year: m[2] };
-      const mRev = String(filename || "").match(/(?:^|[^0-9])(20[2-3][0-9])[_\-\s](0[1-9]|1[0-2])(?:[^0-9]|$)/);
+      const mRev = str.match(/(?:^|[^0-9])(20[2-3][0-9])[_\-\s](0[1-9]|1[0-2])(?:[^0-9]|$)/);
       if (mRev) return { month: mRev[2], year: mRev[1] };
+
+      const upper = str.toUpperCase();
+      const yrMatch = upper.match(/\b(20[2-3][0-9])\b/);
+      if (yrMatch) {
+        for (const [mName, mCode] of Object.entries(MONTH_NAME_TO_CODE)) {
+          if (upper.includes(mName)) {
+            return { month: mCode, year: yrMatch[1] };
+          }
+        }
+      }
+      return null;
+    }
+
+    function detectPeriodFromSheetRows(rowsMatrix) {
+      for (let r = 0; r < Math.min(rowsMatrix.length, 12); r++) {
+        const row = rowsMatrix[r];
+        if (!Array.isArray(row)) continue;
+        const joined = row.map(c => String(c || "").trim()).filter(Boolean).join(" ").toUpperCase();
+        if (!joined) continue;
+        const yrMatch = joined.match(/\b(20[2-3][0-9])\b/);
+        if (yrMatch) {
+          for (const [mName, mCode] of Object.entries(MONTH_NAME_TO_CODE)) {
+            if (joined.includes(mName)) {
+              return { month: mCode, year: yrMatch[1] };
+            }
+          }
+        }
+      }
       return null;
     }
 
     function normalizeNipDigits(rawText) {
       const compact = String(rawText || "").replace(/(\d)\s+(?=\d)/g, "$1");
-      const m = compact.match(/\b(19\d{16}|20\d{16})\b/);
+      const m = compact.match(/(?:^|[^0-9])(19\d{16}|20\d{16})(?:[^0-9]|$)/);
       return m ? m[1] : null;
     }
 
     function normalizeStatusCode(rawToken) {
-      const u = String(rawToken || "").trim().toUpperCase().replace(/[^A-Z]/g, "");
-      if (!u) return "";
-      if (u === "DD" || u === "DINAS" || u === "PERJADIN") return "DD";
-      if (u === "DL" || u === "DINASLUAR") return "DL";
-      if (u === "CT" || u === "CUTI" || u === "CUTITAHUNAN") return "CT";
-      if (u === "CS" || u === "S" || u === "SAKIT" || u === "CUTISAKIT") return "CS";
-      if (u === "CAP" || u === "I" || u === "IZIN" || u === "IJIN") return "CAP";
-      if (u === "CM" || u === "CUTIMELAHIRKAN") return "CM";
-      if (u === "A" || u === "TK" || u === "ALPHA" || u === "ALPA" || u === "MANGKIR") return "ALPHA";
-      if (u === "L" || u === "LIBUR" || u === "OFF" || u === "H" || u === "MINGGU" || u === "SABTU") return "OFF";
+      const cleaned = String(rawToken || "").trim().toUpperCase();
+      if (!cleaned) return "";
+      const tokens = cleaned.split(/[\s,;\/|()\-–]+/).filter(Boolean);
+      for (const tok of tokens) {
+        const u = tok.replace(/[^A-Z]/g, "");
+        if (!u) continue;
+        if (u === "DD" || u === "DINAS" || u === "PERJADIN") return "DD";
+        if (u === "DL" || u === "DINASLUAR") return "DL";
+        if (u === "CT" || u === "CUTI" || u === "CUTITAHUNAN") return "CT";
+        if (u === "CS" || u === "SAKIT" || u === "CUTISAKIT") return "CS";
+        if (u === "CAP" || u === "IZIN" || u === "IJIN" || u === "CUTIALASANPENTING") return "CAP";
+        if (u === "CM" || u === "CUTIMELAHIRKAN") return "CM";
+        if (u === "TK" || u === "ALPHA" || u === "ALPA" || u === "MANGKIR") return "ALPHA";
+        if (u === "LIBUR" || u === "OFF" || u === "MINGGU" || u === "SABTU") return "OFF";
+      }
+      const wholeAlpha = cleaned.replace(/[^A-Z]/g, "");
+      if (wholeAlpha === "DD" || wholeAlpha === "PERJADIN") return "DD";
+      if (wholeAlpha === "DL" || wholeAlpha === "DINASLUAR") return "DL";
+      if (wholeAlpha === "CT" || wholeAlpha === "CUTITAHUNAN") return "CT";
+      if (wholeAlpha === "CS" || wholeAlpha === "CUTISAKIT") return "CS";
+      if (wholeAlpha === "CAP" || wholeAlpha === "CUTIALASANPENTING") return "CAP";
+      if (wholeAlpha === "CM" || wholeAlpha === "CUTIMELAHIRKAN") return "CM";
+      if (wholeAlpha === "ALPHA" || wholeAlpha === "ALPA" || wholeAlpha === "TK") return "ALPHA";
+      if (wholeAlpha === "L" || wholeAlpha === "LIBUR" || wholeAlpha === "OFF") return "OFF";
       return "";
     }
 
@@ -3933,16 +4003,26 @@ service cloud.firestore {
       if (!str) return [];
       const matches = str.match(/([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?/g);
       if (!matches) return [];
-      return matches.map(t => {
+      const validTimes = [];
+      matches.forEach(t => {
         const parts = t.replace(".", ":").split(":");
-        return `${String(parseInt(parts[0], 10)).padStart(2, "0")}:${parts[1]}`;
+        const hh = parseInt(parts[0], 10);
+        const mm = parseInt(parts[1], 10);
+        if (hh === 0 && mm === 0) return;
+        validTimes.push(`${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`);
       });
+      return validTimes;
     }
 
     function parseCellTokensToDayRecord(rawCell) {
       const str = String(rawCell || "").trim();
       if (!str || str === "-" || str === "0" || /^0\s*[-–]\s*0$/.test(str)) {
         return { inTime: "0", outTime: "0", code: "OFF" };
+      }
+
+      const statusCode = normalizeStatusCode(str);
+      if (statusCode && statusCode !== "OFF") {
+        return { inTime: "0", outTime: "0", code: statusCode };
       }
 
       const times = extractAllTimesFromCell(str);
@@ -3962,9 +4042,8 @@ service cloud.firestore {
         return { inTime: "0", outTime: single, code: "" };
       }
 
-      const statusCode = normalizeStatusCode(str);
-      if (statusCode) {
-        return { inTime: "0", outTime: "0", code: statusCode };
+      if (statusCode === "OFF") {
+        return { inTime: "0", outTime: "0", code: "OFF" };
       }
 
       return { inTime: "0", outTime: "0", code: "OFF" };
@@ -3973,13 +4052,8 @@ service cloud.firestore {
     function combineMultiRowDayCells(cellsForDay) {
       const nonEmpty = cellsForDay.map(c => String(c || "").trim()).filter(Boolean);
       if (nonEmpty.length === 0) return { inTime: "0", outTime: "0", code: "OFF" };
-      if (nonEmpty.length === 1) return parseCellTokensToDayRecord(nonEmpty[0]);
 
-      const firstTimes = extractAllTimesFromCell(nonEmpty[0]);
-      if (firstTimes.length >= 2) {
-        return { inTime: firstTimes[0], outTime: firstTimes[firstTimes.length - 1], code: "" };
-      }
-
+      // 1. Prioritaskan kode status cuti / dinas (CT, DD, DL, CS, CAP, CM, ALPHA) di baris/kolom mana pun
       for (const cell of nonEmpty) {
         const code = normalizeStatusCode(cell);
         if (code && code !== "OFF") {
@@ -3987,45 +4061,153 @@ service cloud.firestore {
         }
       }
 
-      const row1Times = extractAllTimesFromCell(nonEmpty[0]);
-      const row2Times = extractAllTimesFromCell(nonEmpty[1]);
-      const inTime = row1Times.length > 0 ? row1Times[0] : "0";
-      const outTime = row2Times.length > 0 ? row2Times[row2Times.length - 1] : "0";
+      if (nonEmpty.length === 1) return parseCellTokensToDayRecord(nonEmpty[0]);
 
-      if (inTime !== "0" || outTime !== "0") {
-        return { inTime, outTime, code: "" };
+      // 2. Kumpulkan seluruh jam scan yang valid (mengabaikan 00:00) dari seluruh sel pada tanggal tersebut
+      const allTimes = [];
+      nonEmpty.forEach(cell => {
+        const ts = extractAllTimesFromCell(cell);
+        ts.forEach(t => allTimes.push(t));
+      });
+
+      if (allTimes.length >= 2) {
+        return {
+          inTime: allTimes[0],
+          outTime: allTimes[allTimes.length - 1],
+          code: ""
+        };
       }
+      if (allTimes.length === 1) {
+        // Jika ada 2 sel terpisah (misal kolom Datang & kolom Pulang), cek posisi sel mana yang terisi
+        const row1Times = extractAllTimesFromCell(nonEmpty[0]);
+        const row2Times = nonEmpty.length > 1 ? extractAllTimesFromCell(nonEmpty[1]) : [];
+        if (row1Times.length > 0 && row2Times.length === 0) {
+          const hr = parseInt(row1Times[0].split(":")[0], 10);
+          return hr < 12
+            ? { inTime: row1Times[0], outTime: "0", code: "" }
+            : { inTime: "0", outTime: row1Times[0], code: "" };
+        }
+        if (row2Times.length > 0 && row1Times.length === 0) {
+          const hr = parseInt(row2Times[0].split(":")[0], 10);
+          return hr >= 11
+            ? { inTime: "0", outTime: row2Times[0], code: "" }
+            : { inTime: row2Times[0], outTime: "0", code: "" };
+        }
+        const single = allTimes[0];
+        const hour = parseInt(single.split(":")[0], 10);
+        return hour < 12
+          ? { inTime: single, outTime: "0", code: "" }
+          : { inTime: "0", outTime: single, code: "" };
+      }
+
       return { inTime: "0", outTime: "0", code: "OFF" };
     }
 
-    function findDay1ColumnIndexFromHeaders(rowsMatrix) {
-      for (let r = 0; r < Math.min(rowsMatrix.length, 25); r++) {
+    function parseHeaderDayNumber(val) {
+      const s = String(val || "").trim().replace(/^tgl\.?\s*/i, "");
+      if (!s) return null;
+      const m = s.match(/^0?([1-9]|[12]\d|3[01])(?:\s|$|[^0-9])/);
+      return m ? parseInt(m[1], 10) : null;
+    }
+
+    function detectDayColumnLayout(rowsMatrix) {
+      let bestLayout = null;
+      let bestScore = 0;
+
+      for (let r = 0; r < Math.min(rowsMatrix.length, 30); r++) {
         const row = rowsMatrix[r];
         if (!Array.isArray(row)) continue;
-        for (let c = 0; c < row.length - 4; c++) {
-          const cleanNum = val => {
-            const s = String(val || "").trim().replace(/^tgl\.?\s*/i, "");
-            const m = s.match(/^0?([1-9]|[12]\d|3[01])(?:\b|\s|$)/);
-            return m ? parseInt(m[1], 10) : null;
-          };
-          if (cleanNum(row[c]) === 1 && cleanNum(row[c + 1]) === 2 && cleanNum(row[c + 2]) === 3 && cleanNum(row[c + 3]) === 4) {
-            return c;
+
+        for (let c = 0; c < row.length; c++) {
+          if (parseHeaderDayNumber(row[c]) !== 1) continue;
+
+          // Uji jarak kolom antar tanggal:
+          // step = 1 (1 kolom/hari), step = 2 (D|P), step = 3, step = 4 (D|P|h|m), step = 5, step = 6
+          for (const step of [4, 2, 1, 3, 5, 6]) {
+            let matchedCount = 1;
+            const colMap = { 1: c };
+            for (let d = 2; d <= 31; d++) {
+              const targetCol = c + (d - 1) * step;
+              if (targetCol < row.length && parseHeaderDayNumber(row[targetCol]) === d) {
+                matchedCount++;
+                colMap[d] = targetCol;
+              } else {
+                break;
+              }
+            }
+            if (matchedCount >= 15 && matchedCount > bestScore) {
+              bestScore = matchedCount;
+              for (let d = 1; d <= 31; d++) {
+                if (colMap[d] === undefined) colMap[d] = c + (d - 1) * step;
+              }
+
+              // Periksa baris sub-header di bawah baris tanggal (misal: D | P | (h) | (m))
+              const subRow = Array.isArray(rowsMatrix[r + 1]) ? rowsMatrix[r + 1] : [];
+              let inOffset = 0;
+              let outOffset = step >= 2 ? 1 : 0;
+              let hasExplicitDP = false;
+
+              for (let off = 0; off < step; off++) {
+                const subVal = String(subRow[c + off] || "").trim().toUpperCase();
+                if (subVal === "D" || subVal === "DATANG" || subVal === "MASUK" || subVal === "IN") {
+                  inOffset = off;
+                  hasExplicitDP = true;
+                } else if (subVal === "P" || subVal === "PULANG" || subVal === "KELUAR" || subVal === "OUT") {
+                  outOffset = off;
+                  hasExplicitDP = true;
+                }
+              }
+
+              // Jika step = 4 dan baris atasnya berpola [01, 01, h, m], pastikan hanya kolom D (offset 0) & P (offset 1) yang dibaca sebagai jam
+              const hHdr = String(row[c + 2] || "").trim().toLowerCase();
+              const mHdr = String(row[c + 3] || "").trim().toLowerCase();
+              if (step === 4 && (hHdr === "h" || mHdr === "m" || hasExplicitDP)) {
+                hasExplicitDP = true;
+                inOffset = 0;
+                outOffset = 1;
+              }
+
+              bestLayout = {
+                colMap,
+                step,
+                firstCol: c,
+                hasExplicitDP,
+                inOffset,
+                outOffset
+              };
+            }
           }
         }
       }
-      return -1;
+
+      return bestLayout;
     }
 
     function extractEmployeeNameFromRow(row, nipColIdx, maxColIdx) {
+      // 1. Cek terlebih dahulu jika NIP & Nama digabung dalam satu sel (misal kolom "NIP / NAMA")
+      if (nipColIdx >= 0 && row[nipColIdx] !== undefined) {
+        const combinedCell = String(row[nipColIdx] || "").trim();
+        const withoutNip = combinedCell
+          .replace(/(?:19|20)\d{2}\s*\d{2}\s*\d{2}\s*\d{6}\s*\d\s*\d{3}/g, "")
+          .replace(/\b(?:19|20)\d{16}\b/g, "")
+          .replace(/[\r\n]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (withoutNip.length >= 3 && /[A-Za-z]{2,}/.test(withoutNip)) {
+          return withoutNip;
+        }
+      }
+
+      // 2. Jika terpisah kolom, cari di kolom sebelah kiri sebelum kolom tanggal pertama
       const limit = maxColIdx > 0 ? maxColIdx : row.length;
       for (let c = 0; c < limit; c++) {
         if (c === nipColIdx) continue;
         const val = String(row[c] || "").trim();
         if (!val || /^\d+$/.test(val)) continue;
         if (normalizeNipDigits(val)) continue;
-        if (/^(no|nip|nama|jabatan|unit|masuk|pulang|datang|jam|total|jml)$/i.test(val)) continue;
+        if (/^(no|nip|nama|nip\s*\/\s*nama|jabatan|unit|masuk|pulang|datang|jam|total|jml)$/i.test(val)) continue;
         if (val.length >= 3 && /[A-Za-z]{2,}/.test(val)) {
-          return val.replace(/\s+/g, " ").trim();
+          return val.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
         }
       }
       return "";
@@ -4034,7 +4216,7 @@ service cloud.firestore {
     function parseMatrixRowsIntoMonthData(rowsMatrix) {
       const parsedMap = {};
       const discoveredNames = {};
-      const headerDay1Col = findDay1ColumnIndexFromHeaders(rowsMatrix);
+      const dayLayout = detectDayColumnLayout(rowsMatrix);
 
       const empBlockStarts = [];
       rowsMatrix.forEach((row, rIdx) => {
@@ -4055,13 +4237,16 @@ service cloud.firestore {
         const nextBlockRow =
           bIdx + 1 < empBlockStarts.length
             ? empBlockStarts[bIdx + 1].rIdx
-            : Math.min(rowsMatrix.length, rIdx + 4);
-        const blockEndRow = Math.min(nextBlockRow, rIdx + 3);
+            : Math.min(rowsMatrix.length, rIdx + 6);
+        const blockEndRow = Math.min(nextBlockRow, rIdx + 5);
 
         const row = rowsMatrix[rIdx];
-        let firstDayColIdx = headerDay1Col;
-        if (firstDayColIdx < 0) {
-          const startScanCol = Math.max(2, nipColIdx + 1);
+        let colMap = dayLayout ? dayLayout.colMap : null;
+        let colStep = dayLayout ? dayLayout.step : 1;
+        let firstDayColIdx = dayLayout ? dayLayout.firstCol : -1;
+
+        if (!colMap) {
+          const startScanCol = Math.max(1, nipColIdx + 1);
           for (let i = startScanCol; i < row.length; i++) {
             const cell = String(row[i] || "").trim();
             if (
@@ -4073,6 +4258,10 @@ service cloud.firestore {
               break;
             }
           }
+          if (firstDayColIdx >= 0) {
+            colMap = {};
+            for (let d = 1; d <= 31; d++) colMap[d] = firstDayColIdx + (d - 1);
+          }
         }
 
         const extractedName = extractEmployeeNameFromRow(row, nipColIdx, firstDayColIdx);
@@ -4080,17 +4269,50 @@ service cloud.firestore {
           discoveredNames[nip] = extractedName;
         }
 
-        if (firstDayColIdx >= 0) {
+        if (colMap) {
           const days = {};
           for (let d = 1; d <= 31; d++) {
-            const cIdx = firstDayColIdx + d - 1;
+            const baseCol = colMap[d];
+
+            // Jika tata letak kolom memiliki sub-kolom D (Datang) & P (Pulang) eksplisit (seperti D | P | h | m)
+            if (dayLayout && dayLayout.hasExplicitDP) {
+              const dVal = String(row[baseCol + dayLayout.inOffset] || "").trim();
+              const pVal = String(row[baseCol + dayLayout.outOffset] || "").trim();
+
+              const dCode = normalizeStatusCode(dVal);
+              const pCode = normalizeStatusCode(pVal);
+              if (dCode && dCode !== "OFF") {
+                days[d] = { inTime: "0", outTime: "0", code: dCode };
+                continue;
+              }
+              if (pCode && pCode !== "OFF") {
+                days[d] = { inTime: "0", outTime: "0", code: pCode };
+                continue;
+              }
+
+              const dTimes = extractAllTimesFromCell(dVal);
+              const pTimes = extractAllTimesFromCell(pVal);
+              const inTime = dTimes.length > 0 ? dTimes[0] : "0";
+              const outTime = pTimes.length > 0 ? pTimes[pTimes.length - 1] : "0";
+
+              if (inTime !== "0" || outTime !== "0") {
+                days[d] = { inTime, outTime, code: "" };
+              } else {
+                days[d] = { inTime: "0", outTime: "0", code: "OFF" };
+              }
+              continue;
+            }
+
+            // Tata letak 1 kolom per tanggal (bisa multi-baris datang di atas, pulang di bawah)
             const dayCells = [];
             for (let r = rIdx; r < blockEndRow; r++) {
               const rArr = rowsMatrix[r];
-              if (Array.isArray(rArr)) {
-                const cellVal = String(rArr[cIdx] || "").trim();
-                if (/^(total|jumlah|rekap|mengetahui|kepala)/i.test(String(rArr[0] || "").trim())) break;
-                dayCells.push(cellVal);
+              if (!Array.isArray(rArr)) continue;
+              const firstCellText = String(rArr[0] || "").trim();
+              if (r > rIdx && /^(total|jumlah|rekap|mengetahui|kepala|keterangan)/i.test(firstCellText)) break;
+              for (let offset = 0; offset < colStep; offset++) {
+                const cellVal = String(rArr[baseCol + offset] || "").trim();
+                if (cellVal) dayCells.push(cellVal);
               }
             }
             days[d] = combineMultiRowDayCells(dayCells);
@@ -4101,6 +4323,95 @@ service cloud.firestore {
 
       parsedMap.__discoveredNames = discoveredNames;
       return parsedMap;
+    }
+
+    async function extractRowsMatrixFromPdf(pdf) {
+      const allRowsMatrix = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const lineBuckets = [];
+        content.items.forEach(item => {
+          const text = String(item.str || "").trim();
+          if (!text) return;
+          const x = item.transform ? item.transform[4] : 0;
+          const y = item.transform ? item.transform[5] : 0;
+          let bucket = lineBuckets.find(b => Math.abs(b.y - y) <= 4.5);
+          if (!bucket) {
+            bucket = { y, items: [] };
+            lineBuckets.push(bucket);
+          }
+          bucket.items.push({ x, text });
+        });
+
+        lineBuckets.sort((a, b) => b.y - a.y);
+
+        // Deteksi koordinat X kolom tanggal 1..31 (termasuk header berulang "01 01 h m 02 02 h m")
+        let pageDayXCenters = null;
+        let stepX = 0;
+        for (const b of lineBuckets) {
+          b.items.sort((a, c) => a.x - c.x);
+          const dayItems = [];
+          b.items.forEach(it => {
+            const dNum = parseHeaderDayNumber(it.text);
+            if (dNum !== null) dayItems.push({ d: dNum, x: it.x });
+          });
+          if (dayItems.length >= 15 && dayItems[0].d === 1) {
+            const xMap = {};
+            dayItems.forEach(di => {
+              if (xMap[di.d] === undefined) xMap[di.d] = di.x;
+            });
+            if (xMap[1] !== undefined && xMap[2] !== undefined) {
+              stepX = xMap[2] - xMap[1];
+              for (let d = 1; d <= 31; d++) {
+                if (xMap[d] === undefined) xMap[d] = xMap[1] + (d - 1) * stepX;
+              }
+              pageDayXCenters = xMap;
+              const hdrRow = ["NO", "NIP", "NAMA"];
+              for (let d = 1; d <= 31; d++) hdrRow.push(String(d));
+              allRowsMatrix.push(hdrRow);
+              break;
+            }
+          }
+        }
+
+        lineBuckets.forEach(b => {
+          b.items.sort((a, c) => a.x - c.x);
+          if (pageDayXCenters && stepX > 0) {
+            const leftCols = [];
+            const dayCols = Array(31).fill("");
+            const leftBoundary = pageDayXCenters[1] - stepX * 0.18;
+            b.items.forEach(it => {
+              if (it.x < leftBoundary) {
+                leftCols.push(it.text);
+              } else {
+                // Petakan item ke hari d di mana posisi X berada dalam rentang kolom tanggal d [xMap[d] - 0.18*stepX, xMap[d] + 0.85*stepX]
+                let matchedD = -1;
+                for (let d = 1; d <= 31; d++) {
+                  const startX = pageDayXCenters[d] - stepX * 0.18;
+                  const endX = pageDayXCenters[d] + stepX * 0.85;
+                  if (it.x >= startX && it.x < endX) {
+                    matchedD = d;
+                    break;
+                  }
+                }
+                if (matchedD >= 1) {
+                  // Abaikan angka durasi jam/menit murni (1-2 digit tanpa titik dua) di kolom h/m agar tidak mengganggu waktu scan
+                  if (/^\d{1,2}$/.test(it.text)) return;
+                  dayCols[matchedD - 1] = dayCols[matchedD - 1]
+                    ? `${dayCols[matchedD - 1]} ${it.text}`
+                    : it.text;
+                }
+              }
+            });
+            const rowArr = [leftCols[0] || "", leftCols.slice(1).join(" "), "", ...dayCols];
+            allRowsMatrix.push(rowArr);
+          } else {
+            allRowsMatrix.push(b.items.map(it => it.text));
+          }
+        });
+      }
+      return allRowsMatrix;
     }
 
     async function handlePdfFileUpload(event) {
@@ -4125,23 +4436,24 @@ service cloud.firestore {
       let primaryMonth = defaultMonth;
 
       for (const file of files) {
-        const period = detectPeriodFromFilename(file.name);
-        const fileYear = period ? period.year : defaultYear;
-        const fileMonth = period ? period.month : defaultMonth;
-        const mKey = `${fileYear}-${fileMonth}`;
-        if (!batchByMonthKey[mKey]) batchByMonthKey[mKey] = {};
-        primaryYear = fileYear;
-        primaryMonth = fileMonth;
+        const periodFromName = detectPeriodFromFilename(file.name);
+        let fileYear = periodFromName ? periodFromName.year : defaultYear;
+        let fileMonth = periodFromName ? periodFromName.month : defaultMonth;
 
         const lowerName = file.name.toLowerCase();
         if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls")) {
           const buf = await file.arrayBuffer();
           const wb = XLSX.read(buf, { type: "array", cellDates: false });
           wb.SheetNames.forEach(sheetName => {
-            const sheetPeriod = detectPeriodFromFilename(sheetName);
-            const targetKey = sheetPeriod ? `${sheetPeriod.year}-${sheetPeriod.month}` : mKey;
-            if (!batchByMonthKey[targetKey]) batchByMonthKey[targetKey] = {};
             const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: false, defval: "" });
+            const periodFromContent = detectPeriodFromFilename(sheetName) || detectPeriodFromSheetRows(rows);
+            const targetYear = periodFromContent ? periodFromContent.year : fileYear;
+            const targetMonth = periodFromContent ? periodFromContent.month : fileMonth;
+            const targetKey = `${targetYear}-${targetMonth}`;
+            primaryYear = targetYear;
+            primaryMonth = targetMonth;
+
+            if (!batchByMonthKey[targetKey]) batchByMonthKey[targetKey] = {};
             const parsed = parseMatrixRowsIntoMonthData(rows);
             if (parsed.__discoveredNames) {
               Object.assign(discoveredNamesAll, parsed.__discoveredNames);
@@ -4152,17 +4464,30 @@ service cloud.firestore {
         } else if (lowerName.endsWith(".pdf") && window.pdfjsLib) {
           const buf = await file.arrayBuffer();
           const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-          const textLines = [];
-          for (let p = 1; p <= pdf.numPages; p++) {
-            const page = await pdf.getPage(p);
-            const content = await page.getTextContent();
-            const lineStr = content.items.map(it => it.str).join(" ");
-            textLines.push(lineStr);
+          const pdfRowsMatrix = await extractRowsMatrixFromPdf(pdf);
+          const periodFromPdf = periodFromName || detectPeriodFromSheetRows(pdfRowsMatrix);
+          const targetYear = periodFromPdf ? periodFromPdf.year : fileYear;
+          const targetMonth = periodFromPdf ? periodFromPdf.month : fileMonth;
+          const mKey = `${targetYear}-${targetMonth}`;
+          primaryYear = targetYear;
+          primaryMonth = targetMonth;
+          if (!batchByMonthKey[mKey]) batchByMonthKey[mKey] = {};
+
+          const parsedFromPdf = parseMatrixRowsIntoMonthData(pdfRowsMatrix);
+          if (parsedFromPdf.__discoveredNames) {
+            Object.assign(discoveredNamesAll, parsedFromPdf.__discoveredNames);
+            delete parsedFromPdf.__discoveredNames;
           }
-          const rawAll = textLines.join("\n");
-          const parsedFromText = extractRecordsFromRawText(rawAll);
-          Object.assign(batchByMonthKey[mKey], parsedFromText);
+          if (Object.keys(parsedFromPdf).length > 0) {
+            Object.assign(batchByMonthKey[mKey], parsedFromPdf);
+          } else {
+            const textLines = pdfRowsMatrix.map(r => r.join(" "));
+            const parsedFromText = extractRecordsFromRawText(textLines.join("\n"));
+            Object.assign(batchByMonthKey[mKey], parsedFromText);
+          }
         } else if (file.type.startsWith("image/")) {
+          const mKey = `${fileYear}-${fileMonth}`;
+          if (!batchByMonthKey[mKey]) batchByMonthKey[mKey] = {};
           const fallbackNip = document.getElementById("import-photo-employee-fallback").value;
           if (fallbackNip && ATTENDANCE_DB[mKey]?.[fallbackNip]) {
             batchByMonthKey[mKey][fallbackNip] = ATTENDANCE_DB[mKey][fallbackNip];
@@ -4294,15 +4619,20 @@ service cloud.firestore {
         const emp = EMPLOYEES.find(e => e.nip === nip);
         const displayName = emp ? emp.name : discoveredNames[nip] || "Pegawai Baru (Otomatis Ditambahkan)";
         const st = summarizeEmployeeMonth(nip, activeKey);
-        const daySample = [1, 2, 3]
-          .map(d => {
-            const r = records[nip]?.[d];
-            if (!r) return `${d}:-`;
-            if (r.code && r.code !== "OFF") return `${d}:${r.code}`;
-            if (r.inTime !== "0" || r.outTime !== "0") return `${d}:${r.inTime}-${r.outTime}`;
-            return `${d}:Libur`;
-          })
-          .join(" | ");
+
+        const specialSummaryParts = [];
+        const byCode = {};
+        st.specialDetails.forEach(item => {
+          if (!byCode[item.code]) byCode[item.code] = [];
+          byCode[item.code].push(item.day);
+        });
+        Object.keys(byCode).forEach(c => {
+          specialSummaryParts.push(`${c}: Tgl ${byCode[c].join(",")}`);
+        });
+        const detectedSummary =
+          specialSummaryParts.length > 0
+            ? specialSummaryParts.join(" • ")
+            : `Masuk ${st.masuk} hr (Tgl 1: ${records[nip]?.[1]?.code || records[nip]?.[1]?.inTime || "-"})`;
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
@@ -4319,11 +4649,11 @@ service cloud.firestore {
           <td class="py-2 px-2 text-center font-semibold text-amber-600">${st.lupa}</td>
           <td class="py-2 px-2 text-center text-blue-700">${st.dd}</td>
           <td class="py-2 px-2 text-center text-indigo-700">${st.dl}</td>
-          <td class="py-2 px-2 text-center text-purple-700">${st.ct}</td>
+          <td class="py-2 px-2 text-center font-bold text-purple-700">${st.ct}</td>
           <td class="py-2 px-2 text-center text-rose-700">${st.cs}</td>
           <td class="py-2 px-2 text-center text-orange-700">${st.cap}</td>
           <td class="py-2 px-2 text-center text-pink-700">${st.cm}</td>
-          <td class="py-2 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">${daySample}</td>
+          <td class="py-2 px-3 font-mono text-[10px] text-slate-700 whitespace-nowrap">${detectedSummary}</td>
         `;
         tbody.appendChild(tr);
       });
