@@ -4169,8 +4169,36 @@ service cloud.firestore {
               let inOffset = 0;
               let outOffset = step >= 2 ? 1 : 0;
               let hasExplicitDP = false;
+              let explicitDayDPCols = null;
 
               for (const sr of subRows) {
+                // Kumpulkan seluruh pasangan kolom D & P di baris sub-header jika tersedia
+                const dIndices = [];
+                const pIndices = [];
+                for (let sc = Math.max(0, c - 1); sc < sr.length; sc++) {
+                  const subVal = String(sr[sc] || "").trim().toUpperCase();
+                  if (subVal === "D" || subVal === "DATANG" || subVal === "MASUK" || subVal === "IN") {
+                    dIndices.push(sc);
+                  } else if (subVal === "P" || subVal === "PULANG" || subVal === "KELUAR" || subVal === "OUT") {
+                    pIndices.push(sc);
+                  }
+                }
+                if (dIndices.length >= 15 && pIndices.length >= 15) {
+                  explicitDayDPCols = {};
+                  for (let d = 1; d <= 31; d++) {
+                    if (dIndices[d - 1] !== undefined) {
+                      const dCol = dIndices[d - 1];
+                      const pCol = pIndices[d - 1] !== undefined ? pIndices[d - 1] : dCol + 1;
+                      explicitDayDPCols[d] = { dCol, pCol };
+                    }
+                  }
+                  dayAnchorCol = dIndices[0];
+                  inOffset = 0;
+                  outOffset = pIndices[0] > dIndices[0] ? pIndices[0] - dIndices[0] : 1;
+                  hasExplicitDP = true;
+                  break;
+                }
+
                 // Cek mulai dari c-1 (jika label tanggal merged ke kanan) hingga c + step - 1
                 const searchStart = Math.max(0, c - 1);
                 const searchEnd = Math.min(sr.length - 1, c + step - 1);
@@ -4215,7 +4243,9 @@ service cloud.firestore {
 
               const colMap = {};
               for (let d = 1; d <= 31; d++) {
-                colMap[d] = dayAnchorCol + (d - 1) * step;
+                colMap[d] = explicitDayDPCols && explicitDayDPCols[d]
+                  ? explicitDayDPCols[d].dCol
+                  : dayAnchorCol + (d - 1) * step;
               }
 
               bestLayout = {
@@ -4224,7 +4254,8 @@ service cloud.firestore {
                 firstCol: dayAnchorCol,
                 hasExplicitDP,
                 inOffset,
-                outOffset
+                outOffset,
+                explicitDayDPCols
               };
             }
           }
@@ -4232,6 +4263,66 @@ service cloud.firestore {
       }
 
       return bestLayout;
+    }
+
+    // Deteksi jumlah kolom per tanggal dari baris data pegawai apabila header tanggal digabung (1 sel/tanggal)
+    // sementara baris data memiliki 2 kolom (D | P) atau 4 kolom (D | P | h | m) per tanggal
+    function inferRowColumnStride(row, firstCol, maxDaysInMonth) {
+      if (!Array.isArray(row) || firstCol < 0) return { stride: 1, hasDP: false };
+
+      let singleTimeCells = 0;
+      let dualTimeCells = 0;
+      let morningThenAfternoonPairs = 0;
+      let fourColDPHMPatterns = 0;
+
+      for (let i = firstCol; i < row.length; i++) {
+        const cell = String(row[i] || "").trim();
+        const times = extractAllTimesFromCell(cell);
+        if (times.length >= 2) dualTimeCells++;
+        else if (times.length === 1) singleTimeCells++;
+      }
+
+      // Cek pola 4 kolom: [Jam Datang/Status, Jam Pulang/Status, h (0..24), m (0..59)]
+      for (let i = firstCol; i + 3 < row.length; i += 4) {
+        const c0 = String(row[i] || "").trim();
+        const c1 = String(row[i + 1] || "").trim();
+        const c2 = String(row[i + 2] || "").trim();
+        const c3 = String(row[i + 3] || "").trim();
+        const t0 = extractAllTimesFromCell(c0);
+        const t1 = extractAllTimesFromCell(c1);
+        const isH = /^\d{1,2}$/.test(c2) && parseInt(c2, 10) <= 24;
+        const isM = /^\d{1,2}$/.test(c3) && parseInt(c3, 10) <= 59;
+        if ((t0.length === 1 || t1.length === 1) && isH && isM) {
+          fourColDPHMPatterns++;
+        }
+      }
+
+      if (fourColDPHMPatterns >= 5) {
+        return { stride: 4, hasDP: true };
+      }
+
+      // Cek pola pasangan berurutan [Jam Pagi (<12:00), Jam Sore (>=12:00)] di 2 kolom berdampingan
+      for (let i = firstCol; i + 1 < row.length; i++) {
+        const t0 = extractAllTimesFromCell(row[i]);
+        const t1 = extractAllTimesFromCell(row[i + 1]);
+        if (t0.length === 1 && t1.length === 1) {
+          const h0 = parseInt(t0[0].split(":")[0], 10);
+          const h1 = parseInt(t1[0].split(":")[0], 10);
+          if (h0 < 12 && h1 >= 12) {
+            morningThenAfternoonPairs++;
+            i++; // lompati pasangan yang sudah dihitung
+          }
+        }
+      }
+
+      if (
+        dualTimeCells === 0 &&
+        (morningThenAfternoonPairs >= 5 || singleTimeCells > maxDaysInMonth + 4)
+      ) {
+        return { stride: 2, hasDP: true };
+      }
+
+      return { stride: 1, hasDP: false };
     }
 
     function extractEmployeeNameFromBlock(rowsMatrix, startRow, endRow, nipColIdx, maxColIdx) {
@@ -4308,9 +4399,13 @@ service cloud.firestore {
         const blockEndRow = Math.min(nextBlockRow, rIdx + 5);
 
         const row = rowsMatrix[rIdx];
-        let colMap = dayLayout ? dayLayout.colMap : null;
+        let colMap = dayLayout ? { ...dayLayout.colMap } : null;
         let colStep = dayLayout ? dayLayout.step : 1;
         let firstDayColIdx = dayLayout ? dayLayout.firstCol : -1;
+        let rowHasExplicitDP = dayLayout ? dayLayout.hasExplicitDP : false;
+        let rowInOffset = dayLayout ? dayLayout.inOffset : 0;
+        let rowOutOffset = dayLayout ? dayLayout.outOffset : 0;
+        let explicitDayDPCols = dayLayout ? dayLayout.explicitDayDPCols : null;
 
         if (!colMap) {
           const startScanCol = Math.max(1, nipColIdx + 1);
@@ -4328,6 +4423,25 @@ service cloud.firestore {
           if (firstDayColIdx >= 0) {
             colMap = {};
             for (let d = 1; d <= 31; d++) colMap[d] = firstDayColIdx + (d - 1);
+          }
+        }
+
+        // Jika header hanya mendeteksi 1 kolom/hari namun baris data pegawai memiliki pasangan kolom D & P (2 atau 4 kolom/hari),
+        // selaraskan otomatis agar Jam Datang dan Jam Pulang tidak terpisah ke hari berikutnya!
+        if (colMap && colStep === 1 && !rowHasExplicitDP && firstDayColIdx >= 0) {
+          let inferred = inferRowColumnStride(row, firstDayColIdx, maxDaysInMonth);
+          if (inferred.stride === 1 && rIdx + 1 < blockEndRow) {
+            inferred = inferRowColumnStride(rowsMatrix[rIdx + 1], firstDayColIdx, maxDaysInMonth);
+          }
+          if (inferred.stride >= 2) {
+            colStep = inferred.stride;
+            rowHasExplicitDP = inferred.hasDP;
+            rowInOffset = 0;
+            rowOutOffset = 1;
+            colMap = {};
+            for (let d = 1; d <= 31; d++) {
+              colMap[d] = firstDayColIdx + (d - 1) * colStep;
+            }
           }
         }
 
@@ -4354,8 +4468,15 @@ service cloud.firestore {
 
             const baseCol = colMap[d];
 
-            // Jika tata letak kolom memiliki sub-kolom D (Datang) & P (Pulang) eksplisit (seperti D | P | h | m)
-            if (dayLayout && dayLayout.hasExplicitDP) {
+            // Jika tata letak kolom memiliki sub-kolom D (Datang) & P (Pulang) eksplisit (seperti D | P atau D | P | h | m)
+            if (rowHasExplicitDP) {
+              const dColIdx = explicitDayDPCols && explicitDayDPCols[d]
+                ? explicitDayDPCols[d].dCol
+                : baseCol + rowInOffset;
+              const pColIdx = explicitDayDPCols && explicitDayDPCols[d]
+                ? explicitDayDPCols[d].pCol
+                : baseCol + rowOutOffset;
+
               const dCandidates = [];
               const pCandidates = [];
               for (let r = rIdx; r < blockEndRow; r++) {
@@ -4363,8 +4484,8 @@ service cloud.firestore {
                 if (!Array.isArray(rArr)) continue;
                 const firstCellText = String(rArr[0] || "").trim();
                 if (r > rIdx && /^(total|jumlah|rekap|mengetahui|kepala|keterangan)/i.test(firstCellText)) break;
-                const dv = String(rArr[baseCol + dayLayout.inOffset] || "").trim();
-                const pv = String(rArr[baseCol + dayLayout.outOffset] || "").trim();
+                const dv = String(rArr[dColIdx] || "").trim();
+                const pv = String(rArr[pColIdx] || "").trim();
                 if (dv) dCandidates.push(dv);
                 if (pv) pCandidates.push(pv);
               }
@@ -4447,22 +4568,38 @@ service cloud.firestore {
         for (let bIdx = 0; bIdx < lineBuckets.length; bIdx++) {
           const b = lineBuckets[bIdx];
           b.items.sort((a, c) => a.x - c.x);
-          const dTokens = b.items.filter(it => /^(?:D|DATANG|MASUK)$/i.test(it.text));
-          const pTokens = b.items.filter(it => /^(?:P|PULANG|KELUAR)$/i.test(it.text));
+          const dTokens = [];
+          const pTokens = [];
+          b.items.forEach(it => {
+            if (/^(?:D|DATANG|MASUK)$/i.test(it.text)) {
+              dTokens.push({ x: it.x });
+            } else if (/^(?:P|PULANG|KELUAR)$/i.test(it.text)) {
+              pTokens.push({ x: it.x });
+            } else if (/\bD\b/.test(it.text) && /\bP\b/.test(it.text)) {
+              // Jika "D P (h) (m)" digabung dalam 1 blok teks PDF.js, pecah posisi X secara proporsional
+              const segs = it.text.split(/(?=\bD\b)/).filter(s => /\bD\b/.test(s));
+              const approxW = (it.width || segs.length * 24) / Math.max(1, segs.length);
+              segs.forEach((_, idx) => {
+                const segStart = it.x + idx * approxW;
+                dTokens.push({ x: segStart });
+                pTokens.push({ x: segStart + approxW * 0.25 });
+              });
+            }
+          });
 
           if (dTokens.length >= 15 && pTokens.length >= 15) {
             const slots = [];
             for (let k = 0; k < Math.min(dTokens.length, 31); k++) {
               const dX = dTokens[k].x;
               const nextDX = k + 1 < dTokens.length ? dTokens[k + 1].x : dX + (dTokens[1].x - dTokens[0].x);
-              const matchedP = pTokens.find(pt => pt.x > dX + 1 && pt.x < nextDX - 1);
+              const matchedP = pTokens.find(pt => pt.x > dX + 0.5 && pt.x < nextDX - 0.5);
               const pX = matchedP ? matchedP.x : dX + (nextDX - dX) * 0.25;
-              const colW = pX - dX;
+              const colW = Math.max(3, pX - dX);
               // Batas kolom P berakhir sebelum kolom (h) & (m)
               const endX = Math.min(nextDX - colW * 0.45, pX + colW * 0.85);
               slots.push({ day: k + 1, dX, pX, endX });
             }
-            const firstColW = slots[0].pX - slots[0].dX;
+            const firstColW = Math.max(3, slots[0].pX - slots[0].dX);
             persistedLeftBoundary = slots[0].dX - firstColW * 0.55;
             persistedDaySlots = slots;
             foundHeaderOnThisPage = true;
@@ -4499,7 +4636,6 @@ service cloud.firestore {
                 const slots = [];
                 for (let d = 1; d <= 31; d++) {
                   const baseX = xFirst[d] !== undefined ? xFirst[d] : xFirst[1] + (d - 1) * stepX;
-                  // Jika "01" hanya muncul sekali di tengah cell [D|P|h|m], geser kiri 0.42*stepX agar tepat di kolom D
                   const dX = hasDuplicateDateLabel ? baseX : baseX - stepX * 0.42;
                   const pX = hasDuplicateDateLabel && xSecond[d] !== undefined ? xSecond[d] : dX + stepX * 0.25;
                   const endX = dX + stepX * 0.48;
@@ -4535,7 +4671,7 @@ service cloud.firestore {
 
               for (let sIdx = 0; sIdx < persistedDaySlots.length; sIdx++) {
                 const slot = persistedDaySlots[sIdx];
-                const colW = Math.max(4, slot.pX - slot.dX);
+                const colW = Math.max(3, slot.pX - slot.dX);
                 const startX = slot.dX - colW * 0.45;
                 if (it.x >= startX && it.x <= slot.endX) {
                   const midDP = (slot.dX + slot.pX) / 2;
@@ -4550,7 +4686,17 @@ service cloud.firestore {
             const rowArr = [leftCols[0] || "", leftCols.slice(1).join(" "), "", ...dpCols];
             allRowsMatrix.push(rowArr);
           } else {
-            allRowsMatrix.push(b.items.map(it => it.text));
+            // Pecah teks jam yang berdempetan dalam 1 item PDF agar masing-masing kolom D & P terpisah rapi
+            const expandedItems = [];
+            b.items.forEach(it => {
+              const tokens = it.text.split(/\s+/).filter(Boolean);
+              if (tokens.length > 1 && tokens.some(t => /^([01]?\d|2[0-3])[:.][0-5]\d$/.test(t) || /^(DD|DL|CT|CS|CAP|CM|ALPHA|TK)$/i.test(t))) {
+                tokens.forEach(t => expandedItems.push(t));
+              } else {
+                expandedItems.push(it.text);
+              }
+            });
+            allRowsMatrix.push(expandedItems);
           }
         });
       }
